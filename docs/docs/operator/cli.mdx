@@ -110,7 +110,8 @@ Common options:
 - `--no-ansi`: Disable ANSI colored output (useful for CI/CD pipelines)
 
 Generated CRDs explicitly use `conversion.strategy: None` unless a conversion webhook is registered for the CRD.
-For registered conversion webhooks, the strategy is `Webhook` and includes the webhook client configuration.
+For registered conversion webhooks, the strategy is `Webhook` and the CRD points at the operator service. Apply the
+manifests with `kubectl apply -k`, so that the reference matches the prefixed service name.
 
 ### Automatic RBAC Scope
 

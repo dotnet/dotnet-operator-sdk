@@ -11,6 +11,11 @@ namespace KubeOps.Cli.Generators;
 
 internal sealed class WebhookDeploymentGenerator(OutputFormat format) : IConfigGenerator
 {
+    /// <summary>
+    /// Name of the generated service; the webhook configurations and the conversion webhooks of the CRDs refer to it.
+    /// </summary>
+    public const string ServiceName = "operator";
+
     public void Generate(ResultOutput output)
     {
         var deployment = new V1Deployment
@@ -74,7 +79,7 @@ internal sealed class WebhookDeploymentGenerator(OutputFormat format) : IConfigG
                                 {
                                     new() { ConfigMapRef = new() { Name = "webhook-config" } },
                                 },
-                            Ports = new List<V1ContainerPort> { new() { HostPort = 5001, ContainerPort = 5001, Name = "https" } },
+                            Ports = new List<V1ContainerPort> { new() { ContainerPort = 5001, Name = "https" } },
                             Resources = new()
                             {
                                 Requests = new Dictionary<string, ResourceQuantity>
@@ -99,7 +104,7 @@ internal sealed class WebhookDeploymentGenerator(OutputFormat format) : IConfigG
             $"service.{format.GetFileExtension()}",
             new V1Service
             {
-                Metadata = new() { Name = "operator" },
+                Metadata = new() { Name = ServiceName },
                 Spec = new()
                 {
                     Ports =

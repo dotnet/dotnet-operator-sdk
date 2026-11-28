@@ -57,11 +57,13 @@ public sealed class OperatorGeneratorIntegrationTest : IAsyncLifetime
         var service = resources.OfType<V1Service>().Single();
         var validator = resources.OfType<V1ValidatingWebhookConfiguration>().Single().Webhooks.Single();
         var mutator = resources.OfType<V1MutatingWebhookConfiguration>().Single().Webhooks.Single();
+        var conversion = resources.OfType<V1CustomResourceDefinition>().Single().Spec.Conversion.Webhook;
 
         validator.Rules.Single().Operations.Should().Equal("CREATE", "UPDATE");
         validator.ClientConfig.Service.Path.Should().Be("/validate/v1clitestentity");
         mutator.Rules.Single().Operations.Should().Equal("CREATE");
         mutator.ClientConfig.Service.Path.Should().Be("/mutate/v1clitestentity");
+        conversion.ClientConfig.Service.Path.Should().Be("/convert/clitest.kubeops.dev/clitestentitys");
 
         foreach (var clientConfig in new[] { validator.ClientConfig, mutator.ClientConfig })
         {
@@ -71,6 +73,13 @@ public sealed class OperatorGeneratorIntegrationTest : IAsyncLifetime
                 Path.Join(_output.FullName, "ca.pem"),
                 TestContext.Current.CancellationToken));
         }
+
+        // Kustomize does not rename the service in a CRD on its own; the generated configuration makes it.
+        conversion.ClientConfig.Service.Name.Should().Be(service.Name());
+        conversion.ClientConfig.Service.NamespaceProperty.Should().Be(service.Namespace());
+        conversion.ClientConfig.CaBundle.Should().Equal(await File.ReadAllBytesAsync(
+            Path.Join(_output.FullName, "ca.pem"),
+            TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -103,6 +112,9 @@ public sealed class OperatorGeneratorIntegrationTest : IAsyncLifetime
         container.Image.Should().Be("registry.test/operator:1.2.3");
         pod.Metadata.Labels.Should().Contain(service.Spec.Selector);
         container.Ports.Select(p => p.Name).Should().Contain(service.Spec.Ports.Single().TargetPort.Value);
+
+        // A host port would keep a rolling update from starting the new pod on the node of the old one.
+        container.Ports.Should().OnlyContain(port => port.HostPort == null);
         resources.OfType<V1Secret>().Select(s => s.Name()).Should()
             .Contain(pod.Spec.Volumes.Select(v => v.Secret.SecretName));
         resources.OfType<V1ConfigMap>().Select(c => c.Name()).Should()

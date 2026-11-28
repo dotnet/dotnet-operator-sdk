@@ -38,6 +38,11 @@ public class KustomizationConfig : KubernetesObject
     public IList<string>? Resources { get; set; }
 
     /// <summary>
+    /// Files with kustomize transformer configurations, e.g. additional name references.
+    /// </summary>
+    public IList<string>? Configurations { get; set; }
+
+    /// <summary>
     /// List of merge patches.
     /// </summary>
     public IList<string>? PatchesStrategicMerge { get; set; }

@@ -57,7 +57,7 @@ internal sealed class ValidationWebhookGenerator(
                     CaBundle = caBundle,
                     Service = new()
                     {
-                        Name = "operator",
+                        Name = WebhookDeploymentGenerator.ServiceName,
                         Path = hook.WebhookPath,
                     },
                 },

@@ -106,7 +106,8 @@ internal static class OperatorGenerator
 
         var mutators = parser.GetMutatedEntities().ToList();
         var validators = parser.GetValidatedEntities().ToList();
-        var hasWebhooks = mutators.Count > 0 || validators.Count > 0 || parser.GetConvertedEntities().Any();
+        var hasConversionWebhooks = parser.GetConvertedEntities().Any();
+        var hasWebhooks = mutators.Count > 0 || validators.Count > 0 || hasConversionWebhooks;
 
         console.MarkupLine("[green]Generate RBAC rules.[/]");
         new RbacGenerator(parser, format, effectiveNamespace, watchScope).Generate(result);
@@ -114,6 +115,7 @@ internal static class OperatorGenerator
         console.MarkupLine("[green]Generate Dockerfile.[/]");
         new DockerfileGenerator(hasWebhooks).Generate(result);
 
+        byte[] caBundle = [];
         if (hasWebhooks)
         {
             console.MarkupLine(
@@ -125,25 +127,22 @@ internal static class OperatorGenerator
             console.MarkupLine("[green]Generate Deployment and Service.[/]");
             new WebhookDeploymentGenerator(format).Generate(result);
 
-            var caBundle = Encoding.ASCII.GetBytes(result["ca.pem"].ToString() ?? string.Empty);
+            caBundle = Encoding.ASCII.GetBytes(result["ca.pem"].ToString() ?? string.Empty);
 
             console.MarkupLine("[green]Generate Validation Webhooks.[/]");
             new ValidationWebhookGenerator(validators, caBundle, format).Generate(result);
 
             console.MarkupLine("[green]Generate Mutation Webhooks.[/]");
             new MutationWebhookGenerator(mutators, caBundle, format).Generate(result);
-
-            console.MarkupLine("[green]Generate CRDs.[/]");
-            new CrdGenerator(parser, caBundle, format).Generate(result);
         }
         else
         {
             console.MarkupLine("[green]Generate Deployment.[/]");
             new DeploymentGenerator(format).Generate(result);
-
-            console.MarkupLine("[green]Generate CRDs.[/]");
-            new CrdGenerator(parser, [], format).Generate(result);
         }
+
+        console.MarkupLine("[green]Generate CRDs.[/]");
+        new CrdGenerator(parser, caBundle, effectiveNamespace, format).Generate(result);
 
         if (rbacTarget.GenerateNamespace)
         {
@@ -161,6 +160,7 @@ internal static class OperatorGenerator
                 Namespace = effectiveNamespace,
                 Labels = [new(new Dictionary<string, string> { { OperatorName, name }, })],
                 Resources = result.DefaultFormatFiles.ToList(),
+                Configurations = hasConversionWebhooks ? [KustomizeConfigGenerator.FileName] : null,
                 Images =
                     new List<KustomizationImage>
                     {
@@ -191,6 +191,13 @@ internal static class OperatorGenerator
                     : null,
             },
             OutputFormat.Yaml);
+
+        // A configuration of kustomize, not one of its resources: added after the kustomization, so that it is not
+        // listed in its resources even with the plain output format.
+        if (hasConversionWebhooks)
+        {
+            new KustomizeConfigGenerator().Generate(result);
+        }
 
         if (outPath is not null)
         {
