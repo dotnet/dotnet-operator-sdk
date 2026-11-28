@@ -12,7 +12,11 @@ using KubeOps.Transpiler;
 
 namespace KubeOps.Cli.Generators;
 
-internal sealed class CrdGenerator(MetadataLoadContext parser, byte[] caBundle, OutputFormat outputFormat)
+internal sealed class CrdGenerator(
+    MetadataLoadContext parser,
+    byte[] caBundle,
+    string @namespace,
+    OutputFormat outputFormat)
     : IConfigGenerator
 {
     public void Generate(ResultOutput output)
@@ -25,16 +29,20 @@ internal sealed class CrdGenerator(MetadataLoadContext parser, byte[] caBundle, 
             var hasConversionWebhook = conversionWebhooks
                 .Find(wh => crd.Spec.Group == wh.Group && crd.Spec.Names.Kind == wh.Kind) is not null;
 
-            ConfigureConversion(crd, hasConversionWebhook, caBundle);
+            ConfigureConversion(crd, hasConversionWebhook, caBundle, @namespace);
 
             output.Add($"{crd.Metadata.Name.Replace('.', '_')}.{outputFormat.GetFileExtension()}", crd);
         }
     }
 
+    // Points the conversion webhook at the service of the operator. The API server requires the namespace of the
+    // service; kustomize replaces it with the namespace of the kustomization and, through the configuration of the
+    // KustomizeConfigGenerator, the name with the prefixed service name.
     internal static void ConfigureConversion(
         V1CustomResourceDefinition crd,
         bool hasConversionWebhook,
-        byte[] caBundle)
+        byte[] caBundle,
+        string @namespace)
     {
         crd.Spec.Conversion = hasConversionWebhook
             ? new()
@@ -49,7 +57,8 @@ internal sealed class CrdGenerator(MetadataLoadContext parser, byte[] caBundle, 
                         Service = new()
                         {
                             Path = $"/convert/{crd.Spec.Group}/{crd.Spec.Names.Plural}",
-                            Name = "service",
+                            Name = WebhookDeploymentGenerator.ServiceName,
+                            NamespaceProperty = @namespace,
                         },
                     },
                 },
