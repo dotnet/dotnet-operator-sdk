@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
-using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json.Nodes;
 
@@ -17,7 +16,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace KubeOps.Operator.Web.Test.Webhooks.Admission.Mutation;
 
-[RequiresPreviewFeatures]
 [Trait(TestTrait.Category, TestCategory.UnitTest)]
 [Trait(TestTrait.Area, TestArea.Webhooks)]
 public sealed class MutationResultTest

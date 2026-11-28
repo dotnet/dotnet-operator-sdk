@@ -21,9 +21,7 @@ internal sealed class WebhookLoader(IEnumerable<TypeInfo> types)
 
     public IEnumerable<WebhookType> MutationWebhooks => Find(typeof(MutationWebhook<>));
 
-#pragma warning disable CA2252 // This is internal only.
     public IEnumerable<WebhookType> ConversionWebhooks => Find(typeof(ConversionWebhook<>));
-#pragma warning restore CA2252
 
     /// <summary>
     /// Returns the entity type of the closest base class built from <paramref name="webhookDefinition"/>, so webhooks

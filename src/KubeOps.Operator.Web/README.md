@@ -169,9 +169,6 @@ Use the `protected` methods (`NoChanges`, `Modified`, and `Fail`) to create muta
 
 ## Conversion Hooks
 
-> **CAUTION:**
-> Conversion webhooks are not stable yet. The API may change in the future without a new major version. All code related to conversion webhooks is attributed with the `RequiresPreviewFeatures` attribute. To use these features, you need to enable preview features in your project file with the `<EnablePreviewFeatures>true</EnablePreviewFeatures>` property.
-
 A conversion webhook allows you to convert Kubernetes resources between versions. The webhooks are installed in CRDs and are called for all objects that need conversion (i.e., to achieve the stored version state).
 
 A conversion webhook consists of two parts:

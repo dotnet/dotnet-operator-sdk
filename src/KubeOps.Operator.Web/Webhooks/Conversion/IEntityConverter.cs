@@ -2,8 +2,6 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
-using System.Runtime.Versioning;
-
 using k8s;
 using k8s.Models;
 
@@ -15,9 +13,6 @@ namespace KubeOps.Operator.Web.Webhooks.Conversion;
 /// Entity converter that converts between two Kubernetes entity versions.
 /// </summary>
 /// <typeparam name="TTarget">Target type (version).</typeparam>
-[RequiresPreviewFeatures(
-    "Conversion webhooks API is not yet stable, the way that conversion " +
-    "webhooks are implemented may change in the future based on user feedback.")]
 public interface IEntityConverter<TTarget>
     where TTarget : IKubernetesObject<V1ObjectMeta>
 {
@@ -61,9 +56,6 @@ public interface IEntityConverter<TTarget>
 /// </summary>
 /// <typeparam name="TFrom">Source entity.</typeparam>
 /// <typeparam name="TTo">Target entity.</typeparam>
-[RequiresPreviewFeatures(
-    "Conversion webhooks API is not yet stable, the way that conversion " +
-    "webhooks are implemented may change in the future based on user feedback.")]
 public interface IEntityConverter<TFrom, TTo> : IEntityConverter<TTo>
     where TFrom : IKubernetesObject<V1ObjectMeta>
     where TTo : IKubernetesObject<V1ObjectMeta>

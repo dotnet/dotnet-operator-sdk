@@ -29,10 +29,6 @@ namespace KubeOps.Cli.Transpilation;
 /// <summary>
 /// AssemblyLoader.
 /// </summary>
-[SuppressMessage(
-    "Usage",
-    "CA2252:This API requires opting into preview features",
-    Justification = "It is the CLI that uses the libraries.")]
 internal static partial class AssemblyLoader
 {
     private static readonly ConditionalWeakTable<MetadataLoadContext, IInheritedAttributeResolver>
