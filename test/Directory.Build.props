@@ -5,7 +5,6 @@
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
         <IsTestProject>$(MSBuildProjectName.EndsWith('.Test'))</IsTestProject>
-        <EnablePreviewFeatures>true</EnablePreviewFeatures>
     </PropertyGroup>
 
     <ItemGroup Condition="'$(IsTestProject)' == 'true'">

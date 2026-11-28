@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for more information.
 
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.Versioning;
 using System.Text.Json;
 
 using k8s;
@@ -20,9 +19,6 @@ namespace KubeOps.Operator.Web.Webhooks.Conversion;
 /// entities in their versions. Must be annotated with the <see cref="ConversionWebhookAttribute"/>.
 /// </summary>
 /// <typeparam name="TEntity">The target type (version) of the entity.</typeparam>
-[RequiresPreviewFeatures(
-    "Conversion webhooks API is not yet stable, the way that conversion " +
-    "webhooks are implemented may change in the future based on user feedback.")]
 [ApiController]
 public abstract class ConversionWebhook<TEntity> : ControllerBase
     where TEntity : IKubernetesObject<V1ObjectMeta>

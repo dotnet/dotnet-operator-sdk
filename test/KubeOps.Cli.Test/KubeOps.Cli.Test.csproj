@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <EnablePreviewFeatures>true</EnablePreviewFeatures>
         <UsesMSBuildLocator>true</UsesMSBuildLocator>
     </PropertyGroup>
     <ItemGroup>

@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
-using System.Runtime.Versioning;
 using System.Text.Json.Nodes;
 
 using FluentAssertions;
@@ -14,7 +13,6 @@ using KubeOps.Operator.Web.Webhooks.Conversion;
 
 namespace KubeOps.Operator.Web.Test.Webhooks.Conversion;
 
-[RequiresPreviewFeatures]
 [Trait(TestTrait.Category, TestCategory.UnitTest)]
 [Trait(TestTrait.Area, TestArea.Webhooks)]
 public sealed class ConversionWebhookTest
@@ -158,13 +156,11 @@ public sealed class ConversionWebhookTest
 
     // Hub-and-spoke converter set exactly as the documentation prescribes: every served version converts to and from
     // the storage version (v3). There is deliberately no direct v1<->v2 converter.
-    [RequiresPreviewFeatures]
     private sealed class TestConversionWebhook : ConversionWebhook<V3Subject>
     {
         protected override IEnumerable<IEntityConverter<V3Subject>> Converters => [new V1ToV3(), new V2ToV3()];
     }
 
-    [RequiresPreviewFeatures]
     private sealed class V1ToV3 : IEntityConverter<V3Subject>
     {
         public Type FromType => typeof(V1Subject);
@@ -193,7 +189,6 @@ public sealed class ConversionWebhookTest
         };
     }
 
-    [RequiresPreviewFeatures]
     private sealed class V2ToV3 : IEntityConverter<V3Subject>
     {
         public Type FromType => typeof(V2Subject);

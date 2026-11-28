@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for more information.
 
 using System.Reflection;
-using System.Runtime.Versioning;
 
 using FluentAssertions;
 
@@ -19,7 +18,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace KubeOps.Operator.Web.Test.Webhooks;
 
-[RequiresPreviewFeatures]
 [Trait(TestTrait.Category, TestCategory.UnitTest)]
 [Trait(TestTrait.Area, TestArea.Webhooks)]
 public sealed class WebhookServiceBaseTest

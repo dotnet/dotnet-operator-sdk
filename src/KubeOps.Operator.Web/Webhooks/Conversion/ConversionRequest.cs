@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for more information.
 
 using System.ComponentModel.DataAnnotations;
-using System.Runtime.Versioning;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
@@ -12,9 +11,6 @@ namespace KubeOps.Operator.Web.Webhooks.Conversion;
 /// <summary>
 /// Incoming conversion request for a webhook.
 /// </summary>
-[RequiresPreviewFeatures(
-    "Conversion webhooks API is not yet stable, the way that conversion " +
-    "webhooks are implemented may change in the future based on user feedback.")]
 public sealed class ConversionRequest : ConversionReview
 {
     /// <summary>

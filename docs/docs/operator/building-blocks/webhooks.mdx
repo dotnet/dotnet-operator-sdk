@@ -280,18 +280,6 @@ public class DemoMutationWebhook : MutationWebhook<V1DemoEntity>
 
 ## Conversion Webhooks
 
-:::warning[Preview Feature]
-Conversion webhooks are currently in preview. The API is not stable and may change in future versions.
-:::
-
-To enable preview features, add the following to your project file:
-
-```xml title="MyOperator.csproj"
-<PropertyGroup>
-    <EnablePreviewFeatures>true</EnablePreviewFeatures>
-</PropertyGroup>
-```
-
 ### Understanding Conversion Webhooks
 
 Conversion webhooks are used to convert between different versions of your custom resources. They are essential when:
