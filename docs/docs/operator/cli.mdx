@@ -110,13 +110,8 @@ Common options:
 - `--no-ansi`: Disable ANSI colored output (useful for CI/CD pipelines)
 
 Generated CRDs explicitly use `conversion.strategy: None` unless a conversion webhook is registered for the CRD.
-For registered conversion webhooks, the strategy is `Webhook` and the client configuration points at the generated
-`operator` service in the operator namespace. Kustomize renames the service with the name prefix, but it does not
-update a service reference in a CRD on its own. The generator therefore also writes a `kustomizeconfig.yaml` with a
-name reference for `spec/conversion/webhook/clientConfig/service/name` and lists it under `configurations` in the
-`kustomization.yaml`. Apply the manifests with kustomize (`kubectl apply -k`), so that the reference matches the
-service. A CRD file applied on its own (`kubectl apply -f`) points at the unprefixed `operator` service, so its
-conversions fail.
+For registered conversion webhooks, the strategy is `Webhook` and the CRD points at the operator service. Apply the
+manifests with `kubectl apply -k`, so that the reference matches the prefixed service name.
 
 ### Automatic RBAC Scope
 
