@@ -95,4 +95,4 @@ builder.AddKubeOps("operator", "../AspireOperator")
     .PublishAsKubernetesOperator(aks, publish => publish.WithServiceAccount("operator"));
 ```
 
-See the [.NET Aspire guide](https://dotnet.github.io/dotnet-operator-sdk/docs/operator/aspire) for the full picture.
+See the [.NET Aspire guide](https://dotnet.github.io/dotnet-operator-sdk/docs/operator/build-and-deploy/aspire) for the full picture.

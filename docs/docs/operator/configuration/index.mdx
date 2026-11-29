@@ -1,13 +1,13 @@
 ---
-title: Advanced Configuration
-description: Advanced Operator Configuration Options
+title: Configuration
+description: Operator configuration options
 ---
 
-# Advanced Configuration
+# Configuration
 
 KubeOps works out of the box with sensible defaults. This section covers everything you can tune
-when the defaults no longer fit: reconciliation behavior, queuing, leader election, validation,
-and customization of generated resources.
+when the defaults no longer fit: reconciliation behavior, queuing, leader election, validation
+and how the operator identifies itself to the API server.
 
 ## Configuring the Operator
 
@@ -25,16 +25,15 @@ Each `With*` method corresponds to one of the options described on the pages of 
 
 | Page | What it controls |
 |---|---|
-| [Reconcile Strategy](./reconcile-strategy) | Which watch events trigger a reconciliation (`ByGeneration` vs. `ByResourceVersion`) |
-| [Watch Strategy](./watch-strategy) | How watch connections to the API server are created (`PerController` vs. `SharedPerEntity`) |
-| [Queue Strategy](./queue-strategy) | How reconciliation work is scheduled and dispatched (`InMemory` vs. `Custom`) |
-| [Parallel Reconciliation](./parallel-reconciliation) | Concurrency limits and conflict handling for simultaneous reconciliations |
-| [Leader Election](./leader-election) | How multiple operator instances coordinate (`None`, `Single`, `Custom`) |
-| [Finalizer Lifecycle](./finalizer-lifecycle) | Automatic attachment and detachment of finalizers |
-| [External Reconciliation Triggers](./external-triggers) | Requesting reconciliation from outside the watch stream (HTTP, message bus) |
-| [Caching](./caching) | The watcher's event deduplication cache (FusionCache) |
-| [Registration Validation](./registration-validation) | Startup validation of the operator's DI registrations |
-| [Customizing Resource Generation](./generation-customization) | Replacing or extending the CRD, webhook, and event factories |
-| [CRD Installer](./crd-installer) | Installing CRDs from the operator during development |
-| [Field Manager](./field-manager) | The name under which the operator's writes are recorded in `managedFields` |
-| [User-Agent](./user-agent) | How the operator identifies itself to the API server |
+| [Reconcile Strategy](./reconciliation/reconcile-strategy) | Which watch events trigger a reconciliation (`ByGeneration` vs. `ByResourceVersion`) |
+| [Watch Strategy](./reconciliation/watch-strategy) | How watch connections to the API server are created (`PerController` vs. `SharedPerEntity`) |
+| [Queue Strategy](./reconciliation/queue-strategy) | How reconciliation work is scheduled and dispatched (`InMemory` vs. `Custom`) |
+| [Parallel Reconciliation](./reconciliation/parallel-reconciliation) | Concurrency limits and conflict handling for simultaneous reconciliations |
+| [Leader Election](./lifecycle/leader-election) | How multiple operator instances coordinate (`None`, `Single`, `Custom`) |
+| [Finalizer Lifecycle](./lifecycle/finalizer-lifecycle) | Automatic attachment and detachment of finalizers |
+| [External Reconciliation Triggers](./reconciliation/external-triggers) | Requesting reconciliation from outside the watch stream (HTTP, message bus) |
+| [Caching](./reconciliation/caching) | The watcher's event deduplication cache (FusionCache) |
+| [Registration Validation](./lifecycle/registration-validation) | Startup validation of the operator's DI registrations |
+| [CRD Installer](./lifecycle/crd-installer) | Installing CRDs from the operator during development |
+| [Field Manager](./api-client/field-manager) | The name under which the operator's writes are recorded in `managedFields` |
+| [User-Agent](./api-client/user-agent) | How the operator identifies itself to the API server |

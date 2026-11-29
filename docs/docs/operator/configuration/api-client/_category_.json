@@ -1,0 +1,10 @@
+{
+  "position": 3,
+  "label": "API Client",
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "description": "How the operator identifies itself to the Kubernetes API server."
+  }
+}

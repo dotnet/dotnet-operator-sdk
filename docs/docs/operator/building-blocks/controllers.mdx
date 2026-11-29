@@ -80,7 +80,7 @@ flowchart TB
 
 The `requeueAfter` path (dashed) is triggered when your controller returns a `ReconciliationResult` with a non-zero `RequeueAfter` value.
 
-KubeOps creates one such pipeline — watcher, queue, and background service — **per registered controller**. Multiple controllers for the same entity type (for example with different label selectors) therefore run fully independent pipelines that never suppress each other's events — see [Multiple Controllers per Entity](#multiple-controllers-per-entity). With the opt-in `WatchStrategy.SharedPerEntity`, a single shared watcher per entity type replaces the per-controller watchers and dispatches each event to all pipelines whose label selectors match — see [Watch Strategy](../configuration/watch-strategy) for the trade-offs.
+KubeOps creates one such pipeline — watcher, queue, and background service — **per registered controller**. Multiple controllers for the same entity type (for example with different label selectors) therefore run fully independent pipelines that never suppress each other's events — see [Multiple Controllers per Entity](#multiple-controllers-per-entity). With the opt-in `WatchStrategy.SharedPerEntity`, a single shared watcher per entity type replaces the per-controller watchers and dispatches each event to all pipelines whose label selectors match — see [Watch Strategy](../configuration/reconciliation/watch-strategy) for the trade-offs.
 
 ## Reconciliation Loop
 
@@ -249,7 +249,7 @@ public class V1DemoEntityController(
 ```
 
 :::info[Durable Queue]
-By default, queue entries are held in memory and lost on operator restart. To back the queue with an external system, see [Advanced Configuration — Queue Strategy](../configuration/queue-strategy).
+By default, queue entries are held in memory and lost on operator restart. To back the queue with an external system, see [Queue Strategy](../configuration/reconciliation/queue-strategy).
 :::
 
 ### Error Handling with Results
@@ -303,8 +303,8 @@ With the default settings, your controller only sees events for **spec changes**
 handling): status, label, and annotation updates are deduplicated away before they reach the
 queue. This is intentional — write status from your controller without re-triggering yourself.
 The exact rules and the `ByResourceVersion` alternative are described in
-[Reconcile Strategy](../configuration/reconcile-strategy); the cache mechanics behind the
-deduplication in [Caching](../configuration/caching).
+[Reconcile Strategy](../configuration/reconciliation/reconcile-strategy); the cache mechanics behind the
+deduplication in [Caching](../configuration/reconciliation/caching).
 
 ### Parallel Reconciliation
 
@@ -315,7 +315,7 @@ deduplication in [Caching](../configuration/caching).
 
 When a second event for the same UID arrives while a reconciliation is in progress, the configured
 `ConflictStrategy` applies (`WaitForCompletion` by default). See
-[Advanced Configuration — Parallel Reconciliation](../configuration/parallel-reconciliation)
+[Parallel Reconciliation](../configuration/reconciliation/parallel-reconciliation)
 to change the defaults.
 
 ### RBAC Requirements
@@ -332,7 +332,7 @@ public class V1DemoEntityController(
 }
 ```
 
-For more details about RBAC configuration, see the [RBAC documentation](../rbac).
+For more details about RBAC configuration, see the [RBAC documentation](../build-and-deploy/rbac).
 
 ## Best Practices
 
@@ -563,7 +563,7 @@ Notes:
   controllers never suppress each other's events — even for the same object.
 - The same object is never reconciled by two of its controllers **concurrently**: a per-entity-type
   coordinator serializes reconciliation per object UID (and enforces one shared
-  [parallelism budget](../configuration/parallel-reconciliation)). Finalizers are **entity-global** —
+  [parallelism budget](../configuration/reconciliation/parallel-reconciliation)). Finalizers are **entity-global** —
   they are attached once and, under that same lock, are **not executed concurrently or duplicated
   solely because multiple controllers match** the object. This is not general exactly-once execution
   (e.g. a process crash between an external side effect and the finalizer removal can still re-run it),
@@ -575,14 +575,14 @@ Notes:
   controllers per entity it cannot be resolved from a singleton.
 - N controllers means N watch connections per entity type by default. If that becomes a concern
   (many controllers, many objects, overlapping selectors), switch to the shared watch mode — see
-  [Watch Strategy](../configuration/watch-strategy).
+  [Watch Strategy](../configuration/reconciliation/watch-strategy).
 
 :::warning
 Multiple controllers per entity are supported only on the **default in-memory queue** with
 **non-custom leader election** (`LeaderElectionType.None` or `LeaderElectionType.Single`), where each
 pipeline owns its queue and reconciler. Under
-[`QueueStrategy.Custom`](../configuration/queue-strategy#custom) or
-[`LeaderElectionType.Custom`](../configuration/leader-election) all pipelines share a single
+[`QueueStrategy.Custom`](../configuration/reconciliation/queue-strategy#custom) or
+[`LeaderElectionType.Custom`](../configuration/lifecycle/leader-election) all pipelines share a single
 user-owned queue and a single reconciler with no per-pipeline identity, so only **one controller per
 entity** is allowed — registering a second one throws an `InvalidOperationException`.
 :::

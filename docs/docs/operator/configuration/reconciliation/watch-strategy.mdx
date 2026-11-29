@@ -10,7 +10,7 @@ The watch strategy controls how the operator creates watch connections to the Ku
 server. It is set via `OperatorSettings.WatchStrategy` and defaults to `PerController`.
 
 Each controller narrows the objects it watches with a label and/or field selector (see
-[Controllers](../building-blocks/controllers)). The watch strategy decides whether every controller
+[Controllers](../../building-blocks/controllers)). The watch strategy decides whether every controller
 gets its own connection with the selector applied server-side, or whether controllers over the same
 entity type share a single connection and are matched client-side.
 

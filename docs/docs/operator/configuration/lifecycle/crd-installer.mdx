@@ -1,7 +1,7 @@
 ---
 title: CRD Installer
 description: Installing CRDs from the operator during development
-sidebar_position: 11
+sidebar_position: 3
 ---
 
 # CRD Installer
@@ -32,4 +32,4 @@ builder.Services
 - `WithDeleteOnShutdown()`: All CRDs installed by the operator will be **deleted** when the operator shuts down. This is extremely destructive and should only be used in disposable development environments.
 
 The CRDs are produced by the `ICrdResourceFactory`, which can be replaced or extended — see
-[Customizing Resource Generation](./generation-customization#customizing-crd-generation).
+[Customizing Resource Generation](../../build-and-deploy/generation-customization#customizing-crd-generation).

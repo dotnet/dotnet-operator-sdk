@@ -1,7 +1,7 @@
 ---
 title: Getting Started
 description: Getting Started with KubeOps
-sidebar_position: 2
+sidebar_position: 1
 ---
 
 # Getting Started with KubeOps
@@ -192,12 +192,12 @@ public class DemoFinalizer : IEntityFinalizer<V1DemoEntity>
 :::info[Where to go next]
 A recommended reading path from here to a production-ready operator:
 
-1. **Learn the building blocks** — [Custom Entities](./building-blocks/entities), [Controllers](./building-blocks/controllers), [Finalizers](./building-blocks/finalizer), and (if you need admission control) [Webhooks](./building-blocks/webhooks). The [Examples](./examples) show each of them in a runnable project.
-2. **Secure it** — declare the permissions your operator needs with [RBAC](./rbac).
-3. **Configure it** — tune reconciliation, queuing, and leader election in [Advanced Configuration](./configuration).
-4. **Test it** — write [unit and integration tests](./testing/unit-tests) for your controllers and finalizers.
-5. **Observe it** — wire up [logging, tracing, and metrics](./observability/logging).
-6. **Ship it** — generate manifests and deploy with the [CLI](./cli) and the [Deployment guide](./deployment).
+1. **Learn the building blocks** — [Custom Entities](../building-blocks/entities), [Controllers](../building-blocks/controllers), [Finalizers](../building-blocks/finalizer), and (if you need admission control) [Webhooks](../building-blocks/webhooks). The [Examples](./examples) show each of them in a runnable project.
+2. **Secure it** — declare the permissions your operator needs with [RBAC](../build-and-deploy/rbac).
+3. **Configure it** — tune reconciliation, queuing, and leader election in [Configuration](../configuration).
+4. **Test it** — write [unit and integration tests](../testing/unit-tests) for your controllers and finalizers.
+5. **Observe it** — wire up [logging, tracing, and metrics](../observability/logging).
+6. **Ship it** — generate manifests and deploy with the [CLI](../build-and-deploy/cli) and the [Deployment guide](../build-and-deploy/deployment).
 
 Make sure to read these sections before deploying your operator to production.
 :::

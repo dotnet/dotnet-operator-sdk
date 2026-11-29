@@ -66,7 +66,7 @@ exception's full type name (or `_OTHER` when a reconciliation reports failure wi
 It follows the OpenTelemetry `error.type` convention and is bounded by the set of exception types your
 controllers throw.
 
-`kubeops.operator.watcher.resyncs` is only emitted with [`LeaderElectionType.Scoped`](../configuration/leader-election):
+`kubeops.operator.watcher.resyncs` is only emitted with [`LeaderElectionType.Scoped`](../configuration/lifecycle/leader-election):
 it counts every re-list attempt after a leadership scope change. `retry` marks a transient failure that
 is retried, `failure` a permanent one that ends the resync - the entities acquired with that scope
 change then stay unreconciled until they change, so alert on it. Here `error.type` carries the HTTP
@@ -150,6 +150,6 @@ the operator name (`== OperatorSettings.Name`) and pick an exporter:
 ```
 
 :::tip
-If you already use [.NET Aspire](../aspire) via `KubeOps.Aspire`, the meter is picked up automatically
+If you already use [.NET Aspire](../build-and-deploy/aspire) via `KubeOps.Aspire`, the meter is picked up automatically
 by `AddKubeOpsServiceDefaults`, which configures OpenTelemetry with OTLP export.
 :::

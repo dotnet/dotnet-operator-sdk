@@ -36,4 +36,4 @@ Call `AddKubeOpsServiceDefaults()` **after** `AddKubernetesOperator()` so the Op
 builder.AddKubeOpsServiceDefaults("my-operator");
 ```
 
-See the [.NET Aspire guide](https://dotnet.github.io/dotnet-operator-sdk/docs/operator/aspire) for the full picture.
+See the [.NET Aspire guide](https://dotnet.github.io/dotnet-operator-sdk/docs/operator/build-and-deploy/aspire) for the full picture.

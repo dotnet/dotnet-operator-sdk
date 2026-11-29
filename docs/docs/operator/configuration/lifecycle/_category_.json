@@ -1,0 +1,10 @@
+{
+  "position": 2,
+  "label": "Lifecycle",
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "description": "Leader election, finalizers, CRD installation and validation of the registered components."
+  }
+}

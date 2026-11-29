@@ -26,7 +26,7 @@ queue-consumer hosted service. Which consumer is started depends on the configur
   (suspends intake and clears the queue on leadership loss). This is what provides the leadership-loss
   protection.
 - `Custom`: no consumer is registered — you supply one yourself (see the
-  [custom leader election example](./leader-election#custom-leader-election)).
+  [custom leader election example](../lifecycle/leader-election#custom-leader-election)).
 
 All scheduling state lives in the operator pod's heap.
 
@@ -68,7 +68,7 @@ builder.Services.AddHostedService<MyCustomQueueBackgroundService<V1DemoEntity>>(
 Register one `ITimedEntityQueue<TEntity>` implementation and one corresponding background service
 for each entity type that should use the custom queue. The consumer should implement
 `IEntityQueueConsumer<TEntity>` (the built-in `EntityQueueBackgroundService<TEntity>` already does) — it
-is not required at runtime, but [registration validation](./registration-validation) uses it to confirm a
+is not required at runtime, but [registration validation](../lifecycle/registration-validation) uses it to confirm a
 consumer exists. With `LeaderElectionType.Single`, implement `ILeaderAwareEntityQueueConsumer<TEntity>`
 instead (or derive from `LeaderAwareEntityQueueBackgroundService<TEntity>`) so validation can confirm the
 consumer drives the leadership gate.
@@ -79,7 +79,7 @@ consumer drives the leadership gate.
 single `ITimedEntityQueue<TEntity>`, whose entries carry no pipeline identity, and a single injected
 `IReconciler<TEntity>`, so a second controller for the same entity cannot be routed and is rejected at
 registration with an `InvalidOperationException`. Multiple controllers per entity require the default
-in-memory queue (see [Multiple Controllers per Entity](../building-blocks/controllers#multiple-controllers-per-entity)).
+in-memory queue (see [Multiple Controllers per Entity](../../building-blocks/controllers#multiple-controllers-per-entity)).
 :::
 
 Custom queues should follow the same de-duplication contract as the built-in implementation: keep at
@@ -117,7 +117,7 @@ public Task<bool> Enqueue(
 
 :::warning[Leadership-loss semantics]
 The SDK's built-in queue discards a former leader's work on a leadership transition (see
-[Behavior on Leadership Loss](./leader-election#behavior-on-leadership-loss)). It does so through the optional
+[Behavior on Leadership Loss](../lifecycle/leader-election#behavior-on-leadership-loss)). It does so through the optional
 `ISuspendableEntityQueue` capability — `SuspendIntake()`, `Clear()`, `ResumeIntake()` — which the built-in
 `TimedEntityQueue<TEntity>` implements. With `QueueStrategy.Custom` **both** the queue **and** its
 background consumer are yours; the SDK does not wire up a leader-aware consumer for you.
