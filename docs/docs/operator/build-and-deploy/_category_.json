@@ -1,0 +1,10 @@
+{
+  "position": 5,
+  "label": "Build & Deploy",
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "description": "Generate, build and deploy the operator: CLI, build integration, RBAC, deployment and .NET Aspire."
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "position": 8,
+  "label": "Help",
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "description": "Troubleshooting and upgrading between major versions."
+  }
+}

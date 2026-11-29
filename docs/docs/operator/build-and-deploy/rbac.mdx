@@ -1,7 +1,7 @@
 ---
 title: RBAC
 description: RBAC for your Entities
-sidebar_position: 7
+sidebar_position: 4
 ---
 
 # Role-Based Access Control (RBAC)
@@ -174,7 +174,7 @@ KubeOps automatically adds default RBAC rules for:
      only surface in-cluster
    - A quick check without deploying: `kubectl auth can-i watch <resource> --as=system:serviceaccount:<ns>:<operator-sa>`
    - Watch the operator logs for `Forbidden` errors after every RBAC change (see
-     [Troubleshooting — 403 Forbidden](./troubleshooting#403-forbidden--rbac-errors))
+     [Troubleshooting — 403 Forbidden](../help/troubleshooting#403-forbidden--rbac-errors))
 
 ## Common Pitfalls
 
@@ -182,7 +182,7 @@ KubeOps automatically adds default RBAC rules for:
 
    - Operator fails to perform required operations
    - Watch operations don't work
-   - Leader election fails (the lease permissions are part of the [default RBAC rules](#default-rbac-rules); see also [Leader Election — Troubleshooting](./configuration/leader-election#troubleshooting))
+   - Leader election fails (the lease permissions are part of the [default RBAC rules](#default-rbac-rules); see also [Leader Election — Troubleshooting](../configuration/lifecycle/leader-election#troubleshooting))
 
 2. **Excessive Permissions**:
 

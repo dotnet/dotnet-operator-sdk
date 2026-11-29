@@ -1,7 +1,7 @@
 ---
 title: Migration Guide
 description: Upgrading between major KubeOps versions
-sidebar_position: 14
+sidebar_position: 2
 ---
 
 # Migration Guide
@@ -36,7 +36,7 @@ Subclassing the default label selector is no longer possible.
 
 **Migration:** implement `IEntityLabelSelector<TEntity>` directly (the intended extension point)
 and register it via
-[`AddControllerWithLabelSelector`](./building-blocks/controllers#label-selectors):
+[`AddControllerWithLabelSelector`](../building-blocks/controllers#label-selectors):
 
 ```csharp
 public class MySelector : IEntityLabelSelector<V1DemoEntity>
@@ -50,7 +50,7 @@ public class MySelector : IEntityLabelSelector<V1DemoEntity>
 
 - **Field selectors**: watches can now be filtered server-side by resource fields via
   `IEntityFieldSelector<TEntity>` and `AddControllerWithFieldSelector` — see
-  [Filtering Watched Resources](./building-blocks/controllers#filtering-watched-resources).
+  [Filtering Watched Resources](../building-blocks/controllers#filtering-watched-resources).
 - **YamlDotNet 18**: the CLI/transpiler dependency was upgraded across v11 releases. If your
   project serializes YAML itself and pins an older YamlDotNet, align the versions.
 
@@ -61,7 +61,7 @@ public class MySelector : IEntityLabelSelector<V1DemoEntity>
 With `LeaderElectionType.Single`, the reconciliation queue is now gated on leadership: on
 leadership loss the queue's intake is suspended, in-flight reconciliations are cancelled, and
 pending entries are cleared (see
-[Behavior on Leadership Loss](./configuration/leader-election#behavior-on-leadership-loss)).
+[Behavior on Leadership Loss](../configuration/lifecycle/leader-election#behavior-on-leadership-loss)).
 
 Action required if you use custom queue components:
 
@@ -70,7 +70,7 @@ Action required if you use custom queue components:
   suspended). `await` the delegate and handle a `false` result where it matters.
 - Custom `ITimedEntityQueue<TEntity>` implementations must return the correct scheduled/dropped
   result from `Enqueue` and should implement `ISuspendableEntityQueue` when combined with
-  `LeaderElectionType.Single` — see [Queue Strategy](./configuration/queue-strategy).
+  `LeaderElectionType.Single` — see [Queue Strategy](../configuration/reconciliation/queue-strategy).
 - Reconcilers must honor their `CancellationToken`, since leadership loss now cancels in-flight
   reconciliations.
 
@@ -160,7 +160,7 @@ entities may live in referenced class libraries that also reference `KubeOps.Gen
 
 v13 makes it possible to register **multiple controllers for the same entity type**, each with its
 own label or field selector (see
-[Multiple Controllers per Entity](./building-blocks/controllers#multiple-controllers-per-entity)).
+[Multiple Controllers per Entity](../building-blocks/controllers#multiple-controllers-per-entity)).
 Delivering this required reworking the internal dispatch pipeline: every controller registration now
 owns a dedicated `ControllerPipeline<TEntity>` (watcher + queue + consumer). Most operators need **no
 code changes** — the breaking changes below only affect projects that implement custom queue,
@@ -174,7 +174,7 @@ entity.
 
 **Migration:** remove references to `IEntityQueueFactory` / `EntityQueueFactory`. To schedule a
 requeue from a controller, return
-[`ReconciliationResult<TEntity>.Success(entity, requeueAfter)`](./building-blocks/controllers#requeuing-entities)
+[`ReconciliationResult<TEntity>.Success(entity, requeueAfter)`](../building-blocks/controllers#requeuing-entities)
 instead of touching the queue directly. If you injected `EntityQueue<TEntity>` to enqueue manually,
 keep using the delegate — but note the resolution change below.
 
@@ -219,7 +219,7 @@ registering `IReconciler<TEntity>` for these paths, so your consumer can resolve
 
 **Migration:** stop resolving `IReconciler<TEntity>` / `ITimedEntityQueue<TEntity>` from DI in the
 default configuration. If you need custom queue behavior, opt into
-[`QueueStrategy.Custom`](./configuration/queue-strategy) and register your implementation there.
+[`QueueStrategy.Custom`](../configuration/reconciliation/queue-strategy) and register your implementation there.
 
 ### `Reconciler<TEntity>` now carries a `controllerType`
 
@@ -235,7 +235,7 @@ rely on the SDK's registration.
 `ResourceWatcher<TEntity>`, `EntityQueueBackgroundService<TEntity>` and their leader-/scope-aware
 derivations take an additional `IEntityLoggingScopeFactory<TEntity>` argument. The factory applies all
 registered enrichers while creating the scope (see
-[Logging](./observability/logging#enriching-scopes-with-custom-fields)).
+[Logging](../observability/logging#enriching-scopes-with-custom-fields)).
 
 **Migration:** resolve `IEntityLoggingScopeFactory<TEntity>` through dependency injection. Use its
 `CreateFor(...)` methods to create an enriched scope, and pass the factory when directly constructing or
@@ -247,19 +247,19 @@ built-in fields when no enrichers are configured.
 
 - **Scoped leader election**: `LeaderElectionType.Scoped` partitions responsibility across
   instances (e.g. by namespace) via a user-registered `ILeadershipScope`, while keeping the full
-  default pipeline — see [Scoped Leader Election](./configuration/leader-election#scoped-leader-election).
+  default pipeline — see [Scoped Leader Election](../configuration/lifecycle/leader-election#scoped-leader-election).
 - **Multiple controllers per entity**: register several `IEntityController<TEntity>` for the same
   entity with different selectors — both fire for objects matching both selectors. Supported on the
   default in-memory queue with non-custom leader election; under `QueueStrategy.Custom` /
   `LeaderElectionType.Custom` only one controller per entity is allowed (a second registration throws).
-  See [Multiple Controllers per Entity](./building-blocks/controllers#multiple-controllers-per-entity).
+  See [Multiple Controllers per Entity](../building-blocks/controllers#multiple-controllers-per-entity).
 - **Watch strategy**: choose how watch streams are provisioned via
-  [`OperatorSettings.WatchStrategy`](./configuration/watch-strategy) /
+  [`OperatorSettings.WatchStrategy`](../configuration/reconciliation/watch-strategy) /
   `WithWatchStrategy(...)`. `WatchStrategy.PerController` (default) gives every controller its own
   server-side–filtered watch; `WatchStrategy.SharedPerEntity` (opt-in) shares a single watch stream
   per entity type and matches events client-side.
 - **Selector attributes**: declare a controller's selector with
-  [`[LabelSelector(typeof(...))]` / `[FieldSelector(typeof(...))]`](./building-blocks/controllers#declaring-selectors-with-attributes);
+  [`[LabelSelector(typeof(...))]` / `[FieldSelector(typeof(...))]`](../building-blocks/controllers#declaring-selectors-with-attributes);
   the source generator emits the matching registration. Declaring both on one controller is now a
   compile-time error (`KOG001`) instead of silently registering only the label selector — split it into
   two controllers.
@@ -282,7 +282,7 @@ base classes of your own, and removes `JsonPatch.Net` together with the synchron
 
 KubeOps no longer ships `net8.0` and `net9.0` assets, because .NET 8 and .NET 9 went out of support on
 November 10, 2026. The runtime libraries and `KubeOps.Cli` target `net10.0` (LTS) and `net11.0` (STS);
-see [Supported Target Frameworks](../packages/index.mdx#supported-target-frameworks).
+see [Supported Target Frameworks](../../packages/index.mdx#supported-target-frameworks).
 
 **Migration:** set the `TargetFramework` of your operator to `net10.0` or `net11.0` and build it with the
 .NET 10 SDK or later. If your project references `Microsoft.Extensions.*` or ASP.NET Core packages
@@ -315,7 +315,7 @@ builder.Services
 
 `UseExternalWebhookEndpoint()` without arguments reads the URL from `KubeOps:Webhooks:ExternalUrl`. In an
 Aspire AppHost, `WithWebhookDevTunnel()` starts a Dev Tunnel and passes its URL to the operator. See
-[Tunnel](./building-blocks/webhooks.mdx#tunnel) and [Aspire](./building-blocks/webhooks.mdx#aspire) for
+[Tunnel](../building-blocks/webhooks.mdx#tunnel) and [Aspire](../building-blocks/webhooks.mdx#aspire) for
 the setup.
 
 ### Webhooks derived through a base class of your own are registered
@@ -327,7 +327,7 @@ generates. Before, they were skipped without notice. Abstract classes are still 
 **Migration:** check such webhook classes before upgrading, because they become active with the update.
 A second validation or mutation webhook for the same entity kind, group and version now fails the start
 of the operator and names the duplicate webhook; see
-[Webhook classes](./building-blocks/webhooks.mdx#webhook-classes).
+[Webhook classes](../building-blocks/webhooks.mdx#webhook-classes).
 
 ### `JsonPatch.Net` removed
 
@@ -361,7 +361,7 @@ thread on the API call. Use the `...Async` variants, which also accept a `Cancel
   written again. If you register an own `IKubernetes`, add the `FieldManagerHandler` yourself. An operator
   name that is not a valid field manager (over 128 bytes or with non-printable characters) needs an explicit
   `WithFieldManager(...)`. The KubeOps CLI writes as `kubeops-cli`. See
-  [Field Manager](./configuration/field-manager).
+  [Field Manager](../configuration/api-client/field-manager).
 
 ## Upgrading from v14 to v15
 
@@ -381,7 +381,7 @@ and the now stable `Aspire.Hosting.Kubernetes` in version 17.
 [Aspire 17 breaking changes](https://aspire.dev/whats-new/aspire-17/#breaking-changes). The AppHost becomes
 a plain `Microsoft.NET.Sdk` project with a package reference to `Aspire.Hosting.AppHost` instead of the
 obsolete `Aspire.AppHost.Sdk`, and no longer needs a project reference to the operator; see
-[AppHost project](./aspire/index.mdx#apphost-project).
+[AppHost project](../build-and-deploy/aspire/index.mdx#apphost-project).
 
 ### `AddKubeOps<TProject>` replaced by `AddKubeOps(name, projectPath)`
 
@@ -432,10 +432,10 @@ to the `/status` subresource, without the `resourceVersion` and with `force`, as
   `UpdateStatusAsync` sent and the entity no longer carries is removed. Fields written before the upgrade stay
   with the `Update` entry of the `PUT` and are only taken over when they are sent again; leaving one out does not
   remove it from existing resources.
-- Server-side apply needs a field manager. An operator sets it (see [Field Manager](./configuration/field-manager)).
+- Server-side apply needs a field manager. An operator sets it (see [Field Manager](../configuration/api-client/field-manager)).
 
 **Migration:** nothing within an operator that uses the default `IKubernetes`. An own registered `IKubernetes`
-needs the `FieldManagerHandler` (see [Field Manager](./configuration/field-manager)). A `KubernetesClient`
+needs the `FieldManagerHandler` (see [Field Manager](../configuration/api-client/field-manager)). A `KubernetesClient`
 outside an operator that writes the status needs a field manager: `new KubernetesClient(config, "my-tool")`. Without one, the API server rejects the write with
 `fieldManager: Required value`. If you relied on `UpdateStatusAsync` failing on an outdated entity, replace the
 status through `client.ApiClient.CustomObjects.ReplaceNamespacedCustomObjectStatusAsync`, which still checks the
@@ -454,7 +454,7 @@ list response.
 
 `WithControllerReference` and `MakeControllerReference` are new: they set the controller reference with
 `controller: true` and `blockOwnerDeletion: true`. See
-[Owner References](./building-blocks/controllers#owner-references).
+[Owner References](../building-blocks/controllers#owner-references).
 
 **Migration:** set the namespace of a resource before calling `WithOwnerReference`. Use `WithControllerReference`
 for the resources a controller manages, so that foreground deletion waits for them.
@@ -478,4 +478,4 @@ or set `tls-server-name` of the cluster in the kubeconfig to such a name.
   `<operator-name>/<version> kubeops/<version> kubernetes-csharp/<version>` instead of
   `kubernetes-csharp/<version>`, e.g. in audit logs. A `KubernetesClientConfiguration` with an own `UserAgent`
   keeps it, and an own `IKubernetes` keeps the user agent of its configuration. The KubeOps CLI identifies
-  itself as `kubeops-cli/<version>`. See [User-Agent](./configuration/user-agent).
+  itself as `kubeops-cli/<version>`. See [User-Agent](../configuration/api-client/user-agent).

@@ -1,0 +1,10 @@
+{
+  "position": 1,
+  "label": "Reconciliation",
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "description": "How entities get from a watch event to a reconcile call: strategies, queue, parallelism, external triggers and caching."
+  }
+}

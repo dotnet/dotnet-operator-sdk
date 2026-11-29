@@ -1,12 +1,12 @@
 ---
 title: Finalizer Lifecycle
 description: Automatic attachment and detachment of finalizers
-sidebar_position: 6
+sidebar_position: 2
 ---
 
 # Finalizer Lifecycle
 
-KubeOps provides automatic finalizer attachment and detachment to ensure proper resource cleanup. These features can be configured through `OperatorSettings`. For implementing finalizers themselves, see [Finalizers](../building-blocks/finalizer).
+KubeOps provides automatic finalizer attachment and detachment to ensure proper resource cleanup. These features can be configured through `OperatorSettings`. For implementing finalizers themselves, see [Finalizers](../../building-blocks/finalizer).
 
 ## Auto-Attach Finalizers
 
@@ -24,7 +24,7 @@ builder.Services
 ```
 
 You must then attach finalizers manually via the `EntityFinalizerAttacher` delegate injected into
-your controller — see [Finalizers — Using Finalizers](../building-blocks/finalizer#using-finalizers)
+your controller — see [Finalizers — Using Finalizers](../../building-blocks/finalizer#using-finalizers)
 for a complete example.
 
 ## Auto-Detach Finalizers

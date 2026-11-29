@@ -158,7 +158,7 @@ The `devtunnel` CLI must be installed; Aspire asks you to sign in when needed. T
 ### Security and shared clusters
 
 - **Anonymous public endpoint**: The API server cannot authenticate against a tunnel service, so the tunnel must allow anonymous access. Anyone who knows the URL can send requests to your webhooks while the tunnel runs. Your organization's policy may restrict anonymous tunnels.
-- **Webhook configurations are cluster-wide**: The registered webhooks intercept the requests of everyone who changes the resource type in that cluster, not only your own. On a shared cluster, use a dedicated CRD group or restrict the webhooks with a `NamespaceSelector` via a [custom webhook configuration factory](../configuration/generation-customization#customizing-webhook-configuration-generation).
+- **Webhook configurations are cluster-wide**: The registered webhooks intercept the requests of everyone who changes the resource type in that cluster, not only your own. On a shared cluster, use a dedicated CRD group or restrict the webhooks with a `NamespaceSelector` via a [custom webhook configuration factory](../build-and-deploy/generation-customization#customizing-webhook-configuration-generation).
 - **Stopped operator**: With `FailurePolicy: Fail`, every create, update or delete of the resource is rejected while the webhooks are registered and the operator is not running. With `UseExternalWebhookEndpoint` and `WithWebhookDevTunnel`, the operator removes `dev-validators` and `dev-mutators` when it stops, as long as they still point to its URL. They remain when the process is killed or crashes, and with `UseCertificateProvider`, which can also serve an operator inside the cluster, where a stopping pod must not remove the configurations of its successor. The conversion webhooks stay in the CRDs. Remove leftover configurations with `kubectl delete validatingwebhookconfiguration dev-validators` and `kubectl delete mutatingwebhookconfiguration dev-mutators`.
 - **Cloud clusters**: The API server calls the tunnel from the control plane. If its outbound traffic is routed through your network (for example with API server VNet integration on AKS), the tunnel domain must be allowed there. The tunnel client on your machine needs outbound HTTPS to the tunnel service.
 
@@ -399,7 +399,7 @@ public class DemoConversionWebhook : ConversionWebhook<V3DemoEntity>
 
 4. **Security**:
    - Always serve webhooks over TLS — the API server refuses plain HTTP (see [Local Development Considerations](#local-development-considerations) for certificate options during development)
-   - Choose the `FailurePolicy` consciously: `Fail` blocks resource operations when the webhook is down, `Ignore` silently skips it — both can be customized via the [webhook configuration factory](../configuration/generation-customization#customizing-webhook-configuration-generation)
+   - Choose the `FailurePolicy` consciously: `Fail` blocks resource operations when the webhook is down, `Ignore` silently skips it — both can be customized via the [webhook configuration factory](../build-and-deploy/generation-customization#customizing-webhook-configuration-generation)
    - Restrict webhooks to the namespaces they need via a `NamespaceSelector` instead of intercepting cluster-wide traffic
 
 ## Common Pitfalls

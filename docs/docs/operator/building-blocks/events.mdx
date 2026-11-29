@@ -1,7 +1,7 @@
 ---
 title: Events
 description: Attach Events to your Entities
-sidebar_position: 6
+sidebar_position: 5
 ---
 
 # Events
@@ -57,13 +57,13 @@ Message: Started container myapp
 
 ## Publishing Events in KubeOps
 
-KubeOps provides an `EventPublisher` to create and update events for your custom resources. The publisher is available through dependency injection in your [controllers](./building-blocks/controllers) and [finalizers](./building-blocks/finalizer).
+KubeOps provides an `EventPublisher` to create and update events for your custom resources. The publisher is available through dependency injection in your [controllers](./controllers) and [finalizers](./finalizer).
 
 :::note
 Publishing events requires write permissions on the `events` resource — these are part of the
-[default RBAC rules](./rbac#default-rbac-rules) KubeOps generates. To change how the event
+[default RBAC rules](../build-and-deploy/rbac#default-rbac-rules) KubeOps generates. To change how the event
 objects themselves are constructed (naming, labels, additional metadata), see
-[Customizing Resource Generation](./configuration/generation-customization#customizing-event-generation).
+[Customizing Resource Generation](../build-and-deploy/generation-customization#customizing-event-generation).
 :::
 
 ### Basic Usage
@@ -198,7 +198,7 @@ kubectl describe demo-entity my-entity
    **state transitions** (created, became ready, failed), not for no-op reconciliations. KubeOps
    deduplicates identical events for you: the same entity + reason + message + type maps to the
    same event name, so the publisher increments `Count` instead of creating a new object (see
-   [how the default factory works](./configuration/generation-customization#customizing-event-generation)).
+   [how the default factory works](../build-and-deploy/generation-customization#customizing-event-generation)).
 
 2. **Dynamic values defeat deduplication**: Putting timestamps, counters, or exception `.ToString()`
    output into the message makes every event unique — the `Count` aggregation stops working and

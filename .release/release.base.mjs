@@ -1,5 +1,5 @@
 const isStableRelease = process.env.SEMANTIC_RELEASE_STABLE === "true";
-const migrationGuideUrl = "https://dotnet.github.io/dotnet-operator-sdk/docs/operator/migration";
+const migrationGuideUrl = "https://dotnet.github.io/dotnet-operator-sdk/docs/operator/help/migration";
 
 // Conventional Commits requires the BREAKING CHANGE footer in upper case, but the parser default ignores case,
 // so a description line starting with "Breaking change" would trigger a major release.

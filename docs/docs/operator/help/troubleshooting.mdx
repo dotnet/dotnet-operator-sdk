@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 description: Diagnosing common operator problems
-sidebar_position: 13
+sidebar_position: 1
 ---
 
 # Troubleshooting
@@ -40,18 +40,18 @@ The same applies to MSBuild based generation with `<KubeOpsRbacScope>namespaced<
 The most common causes, in order of likelihood:
 
 1. **The change does not increment `metadata.generation`.** With the default
-   [Reconcile Strategy](./configuration/reconcile-strategy) (`ByGeneration`), label and annotation
+   [Reconcile Strategy](../configuration/reconciliation/reconcile-strategy) (`ByGeneration`), label and annotation
    changes never trigger reconciliation, and status updates don't either when the CRD has a status
    subresource (the default for KubeOps entities). Switch to `ByResourceVersion` only if your
    controller must react to every write.
 2. **The event was deduplicated.** The watcher caches the last seen generation/resourceVersion per
-   object — see [Caching](./configuration/caching) for exactly which events are skipped.
+   object — see [Caching](../configuration/reconciliation/caching) for exactly which events are skipped.
 3. **The resource is outside the watched scope.** Check `OperatorSettings.Namespace` and any
-   [label or field selectors](./building-blocks/controllers#filtering-watched-resources) on the
+   [label or field selectors](../building-blocks/controllers#filtering-watched-resources) on the
    controller — the API server only delivers matching objects.
 4. **The controller is not registered.** Verify `RegisterComponents()` (or an explicit
    `AddController<,>()`) is called. Enable
-   [Registration Validation](./configuration/registration-validation) to fail fast at startup on
+   [Registration Validation](../configuration/lifecycle/registration-validation) to fail fast at startup on
    wiring gaps.
 
 ## Reconciliation fires in an endless loop
@@ -60,7 +60,7 @@ The most common causes, in order of likelihood:
 
 - With `ByResourceVersion`, **every write your controller performs** (including status updates)
   produces a new watch event. Guard all writes: only update when the value actually changed — see
-  the [infinite-loop warning](./configuration/reconcile-strategy#byresourceversion).
+  the [infinite-loop warning](../configuration/reconciliation/reconcile-strategy#byresourceversion).
 - A `RequeueAfter` returned unconditionally creates a periodic loop by design; make sure that is
   intended.
 - Updating the **spec** inside `ReconcileAsync` re-triggers reconciliation even under
@@ -82,7 +82,7 @@ entity = await client.UpdateAsync(entity, cancellationToken); // use the returne
 `resourceVersion`.
 
 409s can also come from another actor (or a second operator instance without
-[leader election](./configuration/leader-election)) writing the same object concurrently. Treat
+[leader election](../configuration/lifecycle/leader-election)) writing the same object concurrently. Treat
 them as retryable: re-fetch, re-apply, or simply let the failed reconciliation retry.
 
 ## Entity is stuck in "Terminating"
@@ -92,7 +92,7 @@ them as retryable: re-fetch, re-apply, or simply let the failed reconciliation r
 Kubernetes only deletes an object once its finalizer list is empty. The object stays in
 `Terminating` when:
 
-- a registered [finalizer](./building-blocks/finalizer) keeps failing or never returns success —
+- a registered [finalizer](../building-blocks/finalizer) keeps failing or never returns success —
   check the operator logs for the finalizer's errors;
 - the operator is **not running** (nothing processes the finalizer); or
 - a finalizer identifier is left over from a previous operator version that no longer registers it.
@@ -112,9 +112,9 @@ Manually removing finalizers skips your cleanup logic. Never do this routinely i
 **Symptom:** The operator logs `Forbidden` errors, watches never start, or leader election fails.
 
 The operator's service account is missing permissions. Declare what your operator needs with the
-[RBAC attributes](./rbac#rbac-attributes), regenerate the installation manifests (see
-[CLI](./cli)), and re-apply them. Leader election additionally needs the `leases` permissions from
-the [default RBAC rules](./rbac#default-rbac-rules). Note that RBAC problems rarely show up during
+[RBAC attributes](../build-and-deploy/rbac#rbac-attributes), regenerate the installation manifests (see
+[CLI](../build-and-deploy/cli)), and re-apply them. Leader election additionally needs the `leases` permissions from
+the [default RBAC rules](../build-and-deploy/rbac#default-rbac-rules). Note that RBAC problems rarely show up during
 local development, where you typically run with an admin kubeconfig.
 
 ## Webhooks are not called or block resource operations
@@ -122,11 +122,11 @@ local development, where you typically run with an admin kubeconfig.
 **Symptom:** Admission requests fail, or creates/updates hang and fail with a webhook timeout.
 
 - The API server **requires TLS** for webhook endpoints — a webhook served over plain HTTP is
-  never called. See [Local Development Considerations](./building-blocks/webhooks#local-development-considerations)
+  never called. See [Local Development Considerations](../building-blocks/webhooks#local-development-considerations)
   for certificate and tunnel options during development.
 - A webhook configuration with `FailurePolicy: Fail` **blocks resource operations** while the
   webhook is unreachable. Decide consciously between `Fail` and `Ignore` — customizable via the
-  [webhook configuration factory](./configuration/generation-customization#customizing-webhook-configuration-generation).
+  [webhook configuration factory](../build-and-deploy/generation-customization#customizing-webhook-configuration-generation).
 - Check that the webhook `Service`/URL in the generated configuration actually points at your
   operator and that the CA bundle matches the serving certificate.
 - After local development, the `dev-validators` and `dev-mutators` configurations can still point to
@@ -147,9 +147,9 @@ availability, network policies, and RBAC `watch` permissions.
 
 **Symptom:** The operator starts, but watching fails because the CRD kind is unknown.
 
-Install the CRDs before or with the operator: generate them with the [CLI](./cli)
-(`kubeops generate operator`), apply them as part of the [deployment](./deployment), or — for
-development only — use the [CRD Installer](./configuration/crd-installer).
+Install the CRDs before or with the operator: generate them with the [CLI](../build-and-deploy/cli)
+(`kubeops generate operator`), apply them as part of the [deployment](../build-and-deploy/deployment), or — for
+development only — use the [CRD Installer](../configuration/lifecycle/crd-installer).
 
 ## `RegisterComponents()` is not found (CS1061)
 
@@ -170,19 +170,19 @@ Two assemblies in the reference chain generate registration classes with the sam
 name (by default, the global namespace is used). The generator skips the conflicting registration
 instead of emitting ambiguous code. Set the `KubeOpsGeneratorNamespace` MSBuild property (e.g. to
 `$(RootNamespace)`) in the conflicting projects so each assembly generates into its own
-namespace — see [KubeOps.Generator](../packages/generator).
+namespace — see [KubeOps.Generator](../../packages/generator).
 
 ## Leader election issues
 
-See [Leader Election — Troubleshooting](./configuration/leader-election#troubleshooting) for lease
+See [Leader Election — Troubleshooting](../configuration/lifecycle/leader-election#troubleshooting) for lease
 permissions, timing settings, and diagnosing leadership transitions.
 
 ## Still stuck?
 
 - Raise the log level for the `KubeOps` category to `Trace` (see
-  [Logging](./observability/logging)) — the watcher and queue log every decision, including why an
+  [Logging](../observability/logging)) — the watcher and queue log every decision, including why an
   event was skipped.
-- Check the [metrics](./observability/metrics) (`kubeops.operator.queue.depth`,
+- Check the [metrics](../observability/metrics) (`kubeops.operator.queue.depth`,
   `kubeops.operator.reconciliation`, watcher events) to see where the pipeline stops.
 - Search the [GitHub issues](https://github.com/dotnet/dotnet-operator-sdk/issues) or ask on the
   [Discord](https://discord.gg/ucUcxpPW8P).
