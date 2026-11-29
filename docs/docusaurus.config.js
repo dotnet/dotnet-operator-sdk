@@ -4,7 +4,7 @@ import { themes as prismThemes } from "prism-react-renderer";
 const config = {
   title: "KubeOps - Kubernetes Operators in .NET",
   tagline: "A .NET SDK for building Kubernetes operators",
-  favicon: "img/favicon.ico",
+  favicon: "img/favicon.png",
 
   future: {
     v4: true,
