@@ -1,0 +1,64 @@
+---
+title: Upgrading from v10 to v11
+description: Breaking changes and required steps when upgrading KubeOps from v10 to v11
+sidebar_label: v10 → v11
+sidebar_position: -11
+---
+
+# Upgrading from v10 to v11
+
+Both changes affect operators that use label selectors.
+
+## At a glance
+
+| Change | Package | You notice it as | Act if you … |
+| --- | --- | --- | --- |
+| [Selector namespace renamed](#selector-namespace-renamed) | `KubeOps.KubernetesClient` | <Impact kind="build" /> | import `KubeOps.KubernetesClient.LabelSelectors` |
+| [Default label selector sealed](#defaultentitylabelselectortentity-is-sealed) | `KubeOps.Abstractions` | <Impact kind="build" /> | subclass `DefaultEntityLabelSelector<TEntity>` |
+
+## Selector namespace renamed
+
+<Affects package="KubeOps.KubernetesClient" impact="build" />
+
+`LabelSelectors` is now `Selectors`, because it also holds the field selector types.
+
+<Tabs groupId="migration-version">
+<TabItem value="old" label="v10">
+
+```csharp
+using KubeOps.KubernetesClient.LabelSelectors;
+```
+
+</TabItem>
+<TabItem value="new" label="v11" default>
+
+```csharp
+using KubeOps.KubernetesClient.Selectors;
+```
+
+</TabItem>
+</Tabs>
+
+**Migration:** rename the namespace in your `using` directives.
+
+## `DefaultEntityLabelSelector<TEntity>` is sealed
+
+<Affects package="KubeOps.Abstractions" impact="build" />
+
+**Migration:** implement `IEntityLabelSelector<TEntity>` and register it with
+[`AddControllerWithLabelSelector`](../../building-blocks/controllers.mdx#label-selectors):
+
+```csharp
+public class MySelector : IEntityLabelSelector<V1DemoEntity>
+{
+    public ValueTask<string?> GetLabelSelectorAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult<string?>("app=my-operator");
+}
+```
+
+## New in v11
+
+| Feature | What you get | Docs |
+| --- | --- | --- |
+| Field selectors | Filter watches by resource fields with `IEntityFieldSelector<TEntity>` and `AddControllerWithFieldSelector` | [Filtering Watched Resources](../../building-blocks/controllers.mdx#filtering-watched-resources) |
+| YamlDotNet 18 | The CLI and the transpiler use YamlDotNet 18; align the version if your project pins an older one | — |

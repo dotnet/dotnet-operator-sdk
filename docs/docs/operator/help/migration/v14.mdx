@@ -1,0 +1,140 @@
+---
+title: Upgrading from v13 to v14
+description: Breaking changes and required steps when upgrading KubeOps from v13 to v14
+sidebar_label: v13 → v14
+sidebar_position: -14
+---
+
+# Upgrading from v13 to v14
+
+Every operator retargets to .NET 10 or .NET 11. The other changes affect local webhook development, JSON patches and
+the synchronous client API.
+
+## At a glance
+
+| Change | Package | You notice it as | Act if you … |
+| --- | --- | --- | --- |
+| [.NET 8 and .NET 9 dropped](#net-8-and-net-9-no-longer-supported) | all packages | <Impact kind="build" /> | target `net8.0` or `net9.0` |
+| [`AddDevelopmentTunnel` removed](#adddevelopmenttunnel-removed) | `KubeOps.Operator.Web` | <Impact kind="build" /> | call `AddDevelopmentTunnel` |
+| [Webhooks from own base classes](#webhooks-derived-through-an-own-base-class-are-registered) | `KubeOps.Operator.Web` | <Impact kind="behaviour" /> | derive webhooks through a base class of your own |
+| [`JsonPatch.Net` removed](#jsonpatchnet-removed) | `KubeOps.Abstractions` | <Impact kind="build" /> | use the `Json.Patch` types |
+| [Synchronous client methods removed](#synchronous-ikubernetesclient-methods-removed) | `KubeOps.KubernetesClient` | <Impact kind="build" /> | call `Get`, `List`, `Create` or another method without `Async` |
+
+## .NET 8 and .NET 9 no longer supported
+
+<Affects package="all packages" impact="build" />
+
+The packages target `net10.0` (LTS) and `net11.0` (STS), see
+[Supported Target Frameworks](../../../packages/index.mdx#supported-target-frameworks).
+
+**Migration:**
+
+1. Set the `TargetFramework` of the operator to `net10.0` or `net11.0` and build with the .NET 10 SDK or later.
+2. Raise directly referenced `Microsoft.Extensions.*` and ASP.NET Core packages to at least the version KubeOps
+   references. A lower version fails the restore with `NU1605`.
+
+Projects that have to stay on .NET 8 or .NET 9 stay on KubeOps v13.
+
+## `AddDevelopmentTunnel` removed
+
+<Affects package="KubeOps.Operator.Web" impact="build" />
+
+A locally running operator registers its webhooks at the HTTPS URL of a tunnel you start yourself, e.g. a Microsoft
+Dev Tunnel, a Cloudflare Tunnel or ngrok.
+
+<Tabs groupId="migration-version">
+<TabItem value="old" label="v13">
+
+```csharp
+builder.Services
+    .AddKubernetesOperator()
+    .AddDevelopmentTunnel(5000)
+    .RegisterComponents();
+```
+
+</TabItem>
+<TabItem value="new" label="v14" default>
+
+```csharp
+builder.Services
+    .AddKubernetesOperator()
+    .UseExternalWebhookEndpoint(new Uri("https://my-tunnel-5000.euw.devtunnels.ms"))
+    .RegisterComponents();
+```
+
+</TabItem>
+</Tabs>
+
+**Migration:** start a tunnel to the HTTP port of the operator and replace `AddDevelopmentTunnel(port)` with
+`UseExternalWebhookEndpoint(...)`. Without arguments, it reads the URL from `KubeOps:Webhooks:ExternalUrl`. In an
+Aspire AppHost, `WithWebhookDevTunnel()` starts the tunnel. See [Tunnel](../../building-blocks/webhooks.mdx#tunnel)
+and [Aspire](../../building-blocks/webhooks.mdx#aspire).
+
+## Webhooks derived through an own base class are registered
+
+<Affects package="KubeOps.Operator.Web" impact="behaviour" />
+
+Webhooks that derive from `ValidationWebhook<T>`, `MutationWebhook<T>` or `ConversionWebhook<T>` through a class of
+your own are registered and included in the generated manifests. Before, they were skipped. Abstract classes are still
+skipped.
+
+**Migration:** check such classes before upgrading, because they become active. A second validation or mutation
+webhook for the same kind, group and version stops the operator at startup and names the duplicate. See
+[Webhook classes](../../building-blocks/webhooks.mdx#webhook-classes).
+
+## `JsonPatch.Net` removed
+
+<Affects package="KubeOps.Abstractions" impact="build" />
+
+The JSON Patch types are part of `KubeOps.Abstractions` and no longer need preview features. Generated patches are
+unchanged.
+
+**Migration:**
+
+| You used | Use instead |
+| --- | --- |
+| Namespace `Json.Patch` | Namespace `KubeOps.Abstractions.Entities` |
+| `PatchOperation.Path` as `JsonPointer` | `PatchOperation.Path` as `string` (JSON Pointer) |
+| `move`, `copy` or `test` operations, `PatchOperation.From` | The JSON text, passed to `PatchAsync` as a `V1Patch` |
+| `CreatePatch` for any object | `entity.CreateJsonPatch(other)` or `node.CreatePatch(otherNode)` |
+| `System.Text.Json` serialization of a patch | `patch.ToJsonString()` |
+| `JsonPatch.Apply` | No replacement |
+
+`JsonPatch.Net`, `JsonPointer.Net` and `Json.More.Net` are no longer transitive dependencies; reference them yourself
+if your code uses them. Importing `Json.Patch` and `KubeOps.Abstractions.Entities` in one file makes the type names
+ambiguous.
+
+## Synchronous `IKubernetesClient` methods removed
+
+<Affects package="KubeOps.KubernetesClient" impact="build" />
+
+`Get`, `List`, `Save`, `Create`, `Update`, `UpdateStatus`, `Patch` and `Delete` are gone. `GetCurrentNamespace` and
+`Watch` stay.
+
+<Tabs groupId="migration-version">
+<TabItem value="old" label="v13">
+
+```csharp
+var entity = client.Get<V1DemoEntity>("demo", "default");
+```
+
+</TabItem>
+<TabItem value="new" label="v14" default>
+
+```csharp
+var entity = await client.GetAsync<V1DemoEntity>("demo", "default", cancellationToken);
+```
+
+</TabItem>
+</Tabs>
+
+**Migration:** use the `...Async` variants and pass a `CancellationToken`.
+
+## New in v14
+
+| Feature | What you get | Docs |
+| --- | --- | --- |
+| Explicit field manager | Every write carries the operator name as `fieldManager`; change it with `WithFieldManager(...)` | [Field Manager](../../configuration/api-client/field-manager.mdx) |
+
+If you register an own `IKubernetes`, add the `FieldManagerHandler` yourself. An operator name over 128 bytes or with
+non-printable characters needs an explicit `WithFieldManager(...)`.

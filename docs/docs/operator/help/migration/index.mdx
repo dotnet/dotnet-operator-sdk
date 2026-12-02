@@ -1,0 +1,33 @@
+---
+title: Migration Guide
+description: Upgrading between major KubeOps versions
+---
+
+# Migration Guide
+
+Breaking changes only happen in major versions. Upgrade one major version at a time and follow the page for each
+step.
+
+## Pick your upgrade
+
+{/* The ids keep the anchors of the former single-page guide working; release notes up to v15 link to them. */}
+
+| Upgrade | Released | Most operators | Act if you … |
+| --- | --- | --- | --- |
+| <span id="upgrading-from-v14-to-v15" />[v14 → v15](./v15.mdx) | Dec 1, 2026 | No code changes | use the Aspire AppHost integration, pass `force` to a JSON patch, write the status outside an operator or rely on `409 Conflict`, add owner references before setting the namespace, or connect with a kubeconfig whose `server` is not in the API server certificate |
+| <span id="upgrading-from-v13-to-v14" />[v13 → v14](./v14.mdx) | Nov 17, 2026 | Retarget to `net10.0` or `net11.0` | use `AddDevelopmentTunnel`, the `JsonPatch.Net` types or the synchronous client methods |
+| <span id="upgrading-from-v12-to-v13" />[v12 → v13](./v13.mdx) | Jul 14, 2026 | No code changes | build custom queue, watcher or reconciler components, use the generator in several projects of one solution, or pass the token positionally or the selectors as `labelSelectors:` to `List`/`ListAsync` |
+| <span id="upgrading-from-v11-to-v12" />[v11 → v12](./v12.mdx) | Jul 7, 2026 | No code changes | call the `EntityQueue<TEntity>` delegate, use custom queue components, or ignore the `CancellationToken` in controllers |
+| <span id="upgrading-from-v10-to-v11" />[v10 → v11](./v11.mdx) | May 19, 2026 | No code changes | import `KubeOps.KubernetesClient.LabelSelectors` or subclass `DefaultEntityLabelSelector` |
+
+## Before you upgrade
+
+1. Update all `KubeOps.*` packages to the same version.
+2. Regenerate the CRDs, RBAC rules and webhook configurations, see
+   [Resource Generation](../../build-and-deploy/cli.mdx#resource-generation).
+3. Skipping a major version? Follow the pages in order, oldest first.
+
+:::tip
+Every breaking change is also listed in the [release notes](https://github.com/dotnet/dotnet-operator-sdk/releases).
+Check them when something does not match this guide.
+:::

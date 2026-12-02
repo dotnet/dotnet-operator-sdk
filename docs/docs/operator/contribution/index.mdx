@@ -50,9 +50,11 @@ working on the project are volunteers.
   spellings do not count as breaking. The title and description become the squash commit that decides
   the release. The `PR Title` check evaluates both with the release configuration and shows in its
   summary which release the PR results in.
-- **Document breaking changes in the [Migration Guide](../help/migration.mdx)**, in the section for the next
-  major version, e.g. "Upgrading from v13 to v14". The `Migration Guide` check fails for a breaking PR
-  that does not update it.
+- **Document breaking changes in the [Migration Guide](../help/migration/index.mdx)**, on the page of the next
+  major version, e.g. `help/migration/v16.mdx` for "Upgrading from v15 to v16". The first breaking change of a
+  major version creates the page from the newest one, with the negative major version as `sidebar_position`
+  (`-16`), and adds a row to `index.mdx`. The `Migration Guide` check fails for a breaking PR that does not
+  change the page of the next major version.
 
 PRs are squashed and merged into the default branch.
 

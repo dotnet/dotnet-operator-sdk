@@ -42,7 +42,7 @@ breaking changes are well documented.
 
 Mark breaking changes with `!` in the PR title or an upper-case
 `BREAKING CHANGE: ...` line in the PR description, and document them in the
-[Migration Guide](docs/docs/operator/help/migration.mdx). The
+[Migration Guide](docs/docs/operator/help/migration/), on the page of the next major version. The
 [contribution guide](https://dotnet.github.io/dotnet-operator-sdk/docs/operator/contribution/)
 describes the rules and the checks that enforce them.
 

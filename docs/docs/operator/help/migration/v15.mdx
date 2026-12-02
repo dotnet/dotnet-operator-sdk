@@ -1,0 +1,178 @@
+---
+title: Upgrading from v14 to v15
+description: Breaking changes and required steps when upgrading KubeOps from v14 to v15
+sidebar_label: v14 → v15
+sidebar_position: -15
+---
+
+# Upgrading from v14 to v15
+
+Most operators upgrade without code changes. If no row of the table applies to you, update the packages and you are
+done.
+
+## At a glance
+
+| Change | Package | You notice it as | Act if you … |
+| --- | --- | --- | --- |
+| [Aspire 17 required](#kubeopsaspirehosting-requires-aspire-17) | `KubeOps.Aspire.Hosting` | <Impact kind="build" /> | use the Aspire AppHost integration |
+| [Project path in `AddKubeOps`](#addkubeops-takes-the-project-path) | `KubeOps.Aspire.Hosting` | <Impact kind="build" /> | call `AddKubeOps<TProject>` |
+| [No `force` on JSON patches](#patchasync-with-a-json-patch-drops-force) | `KubeOps.KubernetesClient` | <Impact kind="build" /> | pass `force` to a JSON patch |
+| [Status via server-side apply](#updatestatusasync-uses-server-side-apply) | `KubeOps.KubernetesClient` | <Impact kind="behaviour" /> | write the status outside an operator or rely on `409 Conflict` |
+| [Owner reference checks](#withownerreference-checks-the-namespace) | `KubeOps.Abstractions` | <Impact kind="runtime" /> | add an owner reference before setting the namespace |
+| [API server hostname check](#api-server-certificate-must-match-the-server-address) | `KubeOps.KubernetesClient` | <Impact kind="runtime" /> | connect with a kubeconfig whose `server` is not in the certificate |
+
+## `KubeOps.Aspire.Hosting` requires Aspire 17
+
+<Affects package="KubeOps.Aspire.Hosting" impact="build" />
+
+The package references Aspire 17, which replaces the `Aspire.AppHost.Sdk` with a plain SDK project.
+
+**Migration:**
+
+1. Update the AppHost to Aspire 17, see
+   [Aspire 17 breaking changes](https://aspire.dev/whats-new/aspire-17/#breaking-changes).
+2. Switch the AppHost to `Microsoft.NET.Sdk` with a package reference to `Aspire.Hosting.AppHost`.
+3. Remove the project reference to the operator. See
+   [AppHost project](../../build-and-deploy/aspire/index.mdx#apphost-project).
+
+## `AddKubeOps` takes the project path
+
+<Affects package="KubeOps.Aspire.Hosting" impact="build" />
+
+`AddKubeOps<TProject>(name)` and `AddKubeOps<TProject>(name, configureManifests)` are gone. `AddKubeOps(name,
+projectPath)` takes the `.csproj` or its directory, relative to the AppHost, and returns
+`IResourceBuilder<DotnetProjectResource>`.
+
+<Tabs groupId="migration-version">
+<TabItem value="old" label="v14">
+
+```csharp
+builder.AddKubeOps<Projects.MyOperator>("operator")
+    .RunWithKubernetes(k8s)
+    .PublishAsKubernetesOperator(k8s);
+```
+
+</TabItem>
+<TabItem value="new" label="v15" default>
+
+```csharp
+builder.AddKubeOps("operator", "../MyOperator")
+    .RunWithKubernetes(k8s)
+    .PublishAsKubernetesOperator(k8s);
+```
+
+</TabItem>
+</Tabs>
+
+**Migration:** pass the project path. Change variables and own extension methods from
+`IResourceBuilder<ProjectResource>` to `IResourceBuilder<DotnetProjectResource>`; `DotnetProjectResource` does not
+derive from `ProjectResource`.
+
+## `PatchAsync` with a JSON patch drops `force`
+
+<Affects package="KubeOps.KubernetesClient" impact="build" />
+
+The JSON patch overloads no longer take `force`. The API server rejected it with `422 Unprocessable Entity` anyway.
+
+<Tabs groupId="migration-version">
+<TabItem value="old" label="v14">
+
+```csharp
+await client.PatchAsync(from, to, force: false);
+```
+
+</TabItem>
+<TabItem value="new" label="v15" default>
+
+```csharp
+await client.PatchAsync(from, to);
+```
+
+</TabItem>
+</Tabs>
+
+**Migration:** remove `force` from these calls.
+
+<details>
+<summary>Take over fields of other field managers</summary>
+
+Send a server-side apply patch with `force`:
+
+```csharp
+await client.PatchAsync<V1DemoEntity>(
+    new V1Patch(yaml, V1Patch.PatchType.ApplyPatch),
+    name,
+    @namespace,
+    fieldManager: "my-operator",
+    force: true);
+```
+
+</details>
+
+## `UpdateStatusAsync` uses server-side apply
+
+<Affects package="KubeOps.KubernetesClient" impact="behaviour" />
+
+The status is sent as server-side apply instead of a `PUT`. An outdated entity no longer fails with `409 Conflict`,
+and the spec stays untouched. A status field that an earlier `UpdateStatusAsync` sent and the entity no longer carries
+is removed.
+
+**Migration:**
+
+| Your setup | What to do |
+| --- | --- |
+| Operator with the default `IKubernetes` | Nothing |
+| Operator with an own `IKubernetes` | Add the `FieldManagerHandler`, see [Field Manager](../../configuration/api-client/field-manager.mdx) |
+| `KubernetesClient` outside an operator | Pass a field manager: `new KubernetesClient(config, "my-tool")`. Without one, the write fails with `fieldManager: Required value` |
+| Code that relies on `409 Conflict` | Replace the status with `client.ApiClient.CustomObjects.ReplaceNamespacedCustomObjectStatusAsync` |
+
+<details>
+<summary>Status fields written before the upgrade</summary>
+
+They stay with the `Update` entry in `managedFields`. Leaving such a field out of the status does not remove it until
+`UpdateStatusAsync` has sent it once.
+
+</details>
+
+## `WithOwnerReference` checks the namespace
+
+<Affects package="KubeOps.Abstractions" impact="runtime" />
+
+A second call for the same owner replaces the reference instead of adding it again. A namespaced owner throws an
+`ArgumentException` if the resource is cluster-scoped or in another namespace, and so does an owner without name or
+`uid`.
+
+```csharp
+var deployment = new V1Deployment
+{
+    Metadata = new() { Name = "demo", NamespaceProperty = entity.Namespace() },
+    // ...
+}.WithControllerReference(entity);
+```
+
+**Migration:** set the namespace first. For resources your controller manages, use the new
+`WithControllerReference`, see [Owner References](../../building-blocks/controllers.mdx#owner-references).
+
+## API server certificate must match the server address
+
+<Affects package="KubeOps.KubernetesClient" impact="runtime" />
+
+With a CA from the kubeconfig, the client rejects a certificate that does not match `server`. Operators in the
+cluster are not affected.
+
+**Migration:** on a TLS error, point `server` at a name in the certificate or set `tls-server-name`:
+
+```yaml
+clusters:
+  - name: dev
+    cluster:
+      server: https://127.0.0.1:6443
+      tls-server-name: kubernetes
+```
+
+## New in v15
+
+| Feature | What you get | Docs |
+| --- | --- | --- |
+| Stable conversion webhooks | No `[RequiresPreviewFeatures]` or `EnablePreviewFeatures` needed | [Webhooks](../../building-blocks/webhooks.mdx) |
+| User-Agent with the operator name | Audit logs show `my-operator/1.0.0 kubeops/15.0.0` instead of `kubernetes-csharp` | [User-Agent](../../configuration/api-client/user-agent.mdx) |
