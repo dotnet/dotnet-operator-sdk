@@ -17,6 +17,7 @@ const config = {
   projectName: "dotnet-operator-sdk",
 
   onBrokenLinks: "throw",
+  onBrokenAnchors: "throw",
 
   i18n: {
     defaultLocale: "en",
@@ -187,6 +188,11 @@ const config = {
       theme: prismThemes.github,
       darkTheme: prismThemes.dracula,
       additionalLanguages: ["csharp", "bash"],
+    },
+    // The options apply to both color modes; the light-mode node colors live in custom.css.
+    mermaid: {
+      theme: { light: "neutral", dark: "dark" },
+      options: { fontSize: 15 },
     },
   },
 };

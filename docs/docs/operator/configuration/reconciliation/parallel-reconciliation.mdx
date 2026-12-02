@@ -1,14 +1,14 @@
 ---
 title: Parallel Reconciliation
-description: Concurrency limits and conflict handling
+description: Concurrency limits, conflict handling and error retries
 sidebar_position: 4
 ---
 
 # Parallel Reconciliation
 
 `EntityQueueBackgroundService` controls how many entities are reconciled simultaneously and what
-happens when two events for the same entity UID arrive at the same time.
-Both settings live on `OperatorSettings.ParallelReconciliation` and are configured through
+happens when two events for the same entity UID arrive at the same time, and how failed reconciliations are
+retried. All settings live on `OperatorSettings.ParallelReconciliation` and are configured through
 `OperatorSettingsBuilder.ParallelReconciliation` or via
 the `WithParallelReconciliation` fluent method.
 
@@ -56,6 +56,25 @@ UID are affected by `ConflictStrategy`. Both the semaphore and the per-UID lock 
 shared by all controllers of an entity type, so the same object is never reconciled — or finalized —
 concurrently, even when two controllers match it.
 :::
+
+## Error Retries
+
+An exception from `ReconcileAsync`, `DeletedAsync` or `FinalizeAsync` requeues the entity. The delay starts at
+`ErrorBackoffBase` and doubles with each retry; after `MaxErrorRetries` retries the entry is dropped until the next
+watch event. A returned `ReconciliationResult.Failure` is only retried when it carries `requeueAfter`.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `MaxErrorRetries` | `5` | Retries before the entry is dropped; `0` disables them |
+| `ErrorBackoffBase` | 2 seconds | Delay of the first retry |
+
+```csharp
+builder.Services
+    .AddKubernetesOperator(settings => settings
+        .WithParallelReconciliation(p => p
+            .WithMaxErrorRetries(3)
+            .WithErrorBackoffBase(TimeSpan.FromSeconds(5))));
+```
 
 ## Best Practices
 

@@ -14,7 +14,7 @@
   --ifm-color-primary-lighter: #359962;
   --ifm-color-primary-lightest: #3cad6e;
   --ifm-code-font-size: 95%;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+  --docusaurus-highlighted-code-line-bg: rgb(46 133 85 / 12%);
 }
 
 /* For readability concerns, you should choose a lighter palette in dark mode. */
@@ -26,7 +26,7 @@
   --ifm-color-primary-light: #29d5b0;
   --ifm-color-primary-lighter: #32d8b4;
   --ifm-color-primary-lightest: #4fddbf;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+  --docusaurus-highlighted-code-line-bg: rgb(37 194 160 / 15%);
 }
 
 /* Code in headings reads as part of the title: no box, slightly smaller than the heading text. */
@@ -58,4 +58,56 @@
   .plugin-docs header > h1:first-child {
     --ifm-h1-font-size: 2rem;
   }
+}
+
+/* Tables read as lists, not as spreadsheets: no grid or stripes, a left-aligned header and a thin line between
+   rows. */
+.markdown table {
+  --ifm-table-border-width: 0;
+  --ifm-table-stripe-background: transparent;
+  --ifm-table-head-background: transparent;
+  --ifm-table-cell-padding: 0.5rem 0.75rem;
+  font-size: 0.9375rem;
+}
+
+.markdown table thead tr {
+  border-bottom: 2px solid var(--ifm-color-emphasis-300);
+}
+
+.markdown table tbody tr {
+  border-bottom: 1px solid var(--ifm-color-emphasis-200);
+}
+
+.markdown table th {
+  text-align: left;
+}
+
+.markdown table td {
+  vertical-align: top;
+}
+
+/* Full width on desktop, so consecutive tables line up; long code in cells wraps, so the table never grows past
+   the column. Smaller screens keep the theme's horizontal scrolling. */
+@media (min-width: 997px) {
+  .markdown table {
+    display: table;
+    width: 100%;
+  }
+
+  .markdown table code {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Highlighted code lines get a marker on the left, so they stand out without a heavy background. */
+.theme-code-block-highlighted-line {
+  box-shadow: inset 3px 0 0 var(--ifm-color-primary);
+}
+
+/* Mermaid: nodes in the site color, light mode only; the dark theme keeps its own colors. */
+[data-theme="light"] .docusaurus-mermaid-container .node rect,
+[data-theme="light"] .docusaurus-mermaid-container .node polygon,
+[data-theme="light"] .docusaurus-mermaid-container rect.actor {
+  fill: #e9f5ee !important;
+  stroke: var(--ifm-color-primary) !important;
 }

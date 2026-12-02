@@ -1,210 +1,95 @@
 ---
 title: Events
-description: Attach Events to your Entities
+description: Publish Kubernetes events for your entities
 sidebar_position: 5
 ---
 
 # Events
 
-Events in Kubernetes are objects that provide insight into what's happening inside a cluster. They are represented by the `Corev1Event` resource and are used to track important state changes, errors, and other information about resources.
+<Lead>
+Events tell users what the operator did with a resource. They appear in `kubectl describe` and show recent activity,
+not history.
+</Lead>
 
-## Understanding Kubernetes Events
+<AtAGlance>
+  <Fact label="You inject">The `EventPublisher` delegate into a controller or finalizer</Fact>
+  <Fact label="You publish">A reason, a message and `Normal` or `Warning`</Fact>
+  <Fact label="Kubernetes keeps">Each event for one hour by default, with a count of repeats</Fact>
+  <Fact label="Never">Put timestamps or exception texts into the message; each one creates a new event</Fact>
+</AtAGlance>
 
-Events in Kubernetes are:
+## Publish an event
 
-- Namespaced resources
-- Automatically cleaned up after a certain time
-- Used to track state changes and errors
-- Visible through `kubectl describe` and `kubectl get events`
-
-### Event Structure
-
-A Kubernetes event contains:
-
-- **Type**: Either `Normal` or `Warning`
-- **Reason**: A short, machine-readable string
-- **Message**: A human-readable description
-- **Count**: Number of times this event has occurred
-- **FirstTimestamp**: When the event first occurred
-- **LastTimestamp**: When the event last occurred
-- **InvolvedObject**: The object the event is about
-
-## Common Event Examples
-
-Here are some typical events you might see for a Deployment:
-
-```yaml
-# Successful pod creation
-Type:    Normal
-Reason:  Scheduled
-Message: Successfully assigned default/my-deployment-5d89d9d6b8-abc12 to node-1
-
-# Image pull success
-Type:    Normal
-Reason:  Pulled
-Message: Successfully pulled image "myapp:1.0.0"
-
-# Image pull failure
-Type:    Warning
-Reason:  Failed
-Message: Failed to pull image "myapp:1.0.0": rpc error: code = Unknown desc = Error response from daemon: pull access denied for myapp, repository does not exist or may require 'docker login'
-
-# Pod startup
-Type:    Normal
-Reason:  Started
-Message: Started container myapp
-```
-
-## Publishing Events in KubeOps
-
-KubeOps provides an `EventPublisher` to create and update events for your custom resources. The publisher is available through dependency injection in your [controllers](./controllers) and [finalizers](./finalizer).
-
-:::note
-Publishing events requires write permissions on the `events` resource — these are part of the
-[default RBAC rules](../build-and-deploy/rbac#default-rbac-rules) KubeOps generates. To change how the event
-objects themselves are constructed (naming, labels, additional metadata), see
-[Customizing Resource Generation](../build-and-deploy/generation-customization#customizing-event-generation).
-:::
-
-### Basic Usage
-
-```csharp
-public class DemoController(EventPublisher eventPublisher) : IEntityController<V1DemoEntity>
+```csharp title="V1DemoEntityController.cs"
+public class V1DemoEntityController(
+    IKubernetesClient client,
+    EventPublisher publishEvent)
+    : IEntityController<V1DemoEntity>
 {
     public async Task<ReconciliationResult<V1DemoEntity>> ReconcileAsync(
         V1DemoEntity entity,
         CancellationToken cancellationToken)
     {
-        try
+        if (await client.GetAsync<V1Deployment>(
+                entity.Name(), entity.Namespace(), cancellationToken) is null)
         {
-            // Your reconciliation logic here
-            await eventPublisher(
+            // ... create the deployment
+            // highlight-start
+            await publishEvent(
                 entity,
-                "Reconciled",
-                "Entity was successfully reconciled",
-                EventType.Normal,
-                cancellationToken);
-
-            return ReconciliationResult<V1DemoEntity>.Success(entity);
+                "DeploymentCreated",
+                "Created the deployment.",
+                cancellationToken: cancellationToken);
+            // highlight-end
         }
-        catch (Exception ex)
-        {
-            await eventPublisher(
-                entity,
-                "ReconcileFailed",
-                $"Failed to reconcile entity: {ex.Message}",
-                EventType.Warning,
-                cancellationToken);
 
-            return ReconciliationResult<V1DemoEntity>.Failure(
-                entity,
-                "Reconciliation failed",
-                ex);
-        }
+        return ReconciliationResult<V1DemoEntity>.Success(entity);
     }
 
-    public Task<ReconciliationResult<V1DemoEntity>> DeletedAsync(
-        V1DemoEntity entity,
-        CancellationToken cancellationToken)
-    {
-        return Task.FromResult(ReconciliationResult<V1DemoEntity>.Success(entity));
-    }
+    // ...
 }
 ```
 
-### Event Types
+| Parameter | Use |
+| --- | --- |
+| `reason` | Short, machine-readable, e.g. `DeploymentCreated` |
+| `message` | Human-readable description |
+| `type` | `EventType.Normal` (default) or `EventType.Warning` when someone may need to act |
 
-KubeOps provides two event types:
+The generated RBAC already allows the operator to create and update events; see
+[Default RBAC rules](../build-and-deploy/rbac#default-rbac-rules).
 
-- `EventType.Normal`: For informational events
-- `EventType.Warning`: For error conditions or issues
+## How events are stored
 
-### Best Practices
+Each event refers to one resource and has a type, a reason, a message and a count.
 
-1. **Event Naming**:
+- **Repeated events.** The same entity, reason, message and type update one event and raise its count. Keep reason
+  and message stable.
+- **Errors.** Publishing never throws; a failure is logged, and your reconciliation continues.
+- **Cluster-scoped entities.** Their events go to the `default` namespace.
 
-   - Use consistent, machine-readable reason codes
-   - Write human-readable, descriptive messages
-   - Include relevant details in the message
+To change how the event objects are built, see
+[Customizing Event Generation](../build-and-deploy/generation-customization#customizing-event-generation).
 
-2. **Event Frequency**:
+## When to publish
 
-   - Don't create too many events
-   - Use the count field to track repeated events
-   - Focus on important state changes
+Publish events for state changes, such as created, ready or failed, not on every reconciliation: `ReconcileAsync`
+also runs for requeues and retries. Use `Warning` for problems a user can fix, e.g. an invalid reference in the spec,
+and write the details into the entity's status as well, because events expire.
 
-3. **Event Content**:
-   - Include relevant error messages
-   - Add context about the operation
-   - Reference related resources
-
-### Example Scenarios
-
-1. **Resource Creation**:
-
-```csharp
-await eventPublisher(
-    entity,
-    "Created",
-    $"Created new {entity.Kind} {entity.Metadata.Name}",
-    EventType.Normal,
-    token);
-```
-
-2. **Validation Failure**:
-
-```csharp
-await eventPublisher(
-    entity,
-    "ValidationFailed",
-    $"Invalid configuration: {validationError}",
-    EventType.Warning,
-    token);
-```
-
-3. **External Service Error**:
-
-```csharp
-await eventPublisher(
-    entity,
-    "ExternalServiceError",
-    $"Failed to connect to external service: {error.Message}",
-    EventType.Warning,
-    token);
-```
-
-## Viewing Events
-
-You can view events in several ways:
-
-1. **Using kubectl**:
+## View events
 
 ```bash
-# List all events in a namespace
-kubectl get events
-
-# Describe a specific resource to see its events
-kubectl describe demo-entity my-entity
+kubectl describe demoentity my-demo
+kubectl get events --field-selector type=Warning
 ```
 
-2. **Using the Kubernetes Dashboard**:
-   - Navigate to the Events section
-   - Filter by namespace and resource type
+## Next steps
 
-## Common Pitfalls
-
-1. **Event spam from the reconcile loop**: Publishing an event on *every* `ReconcileAsync` call
-   floods etcd — reconciliations run on every spec change, requeue, and retry. Publish events for
-   **state transitions** (created, became ready, failed), not for no-op reconciliations. KubeOps
-   deduplicates identical events for you: the same entity + reason + message + type maps to the
-   same event name, so the publisher increments `Count` instead of creating a new object (see
-   [how the default factory works](../build-and-deploy/generation-customization#customizing-event-generation)).
-
-2. **Dynamic values defeat deduplication**: Putting timestamps, counters, or exception `.ToString()`
-   output into the message makes every event unique — the `Count` aggregation stops working and
-   each occurrence becomes a separate object. Keep `reason` and `message` stable and put variable
-   details into logs instead.
-
-3. **Wrong event type**: `EventType.Warning` should mean "a human may need to act" — using it for
-   routine conditions trains users to ignore warnings, while reporting real failures as `Normal`
-   hides them from `kubectl get events --field-selector type=Warning`.
+<NextSteps
+  items={[
+    { title: "Controllers", href: "/docs/operator/building-blocks/controllers", description: "Where your events come from: the reconcile loop." },
+    { title: "Generation Customization", href: "/docs/operator/build-and-deploy/generation-customization", description: "Change how event objects are built." },
+    { title: "Logging", href: "/docs/operator/observability/logging", description: "What the operator logs and how to configure it." },
+  ]}
+/>

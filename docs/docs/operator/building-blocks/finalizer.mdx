@@ -1,265 +1,187 @@
 ---
 title: Finalizers
-description: Implementing Finalizer Logic
+description: Run cleanup before Kubernetes deletes a resource
 sidebar_position: 3
 ---
 
 # Finalizers
 
-Finalizers are a crucial mechanism in Kubernetes for ensuring proper cleanup of resources. They provide a way to guarantee that cleanup operations are completed before a resource is actually deleted from the cluster.
+<Lead>
+A finalizer runs your cleanup before Kubernetes deletes a resource. Until it succeeds, the resource stays in
+`Terminating`.
+</Lead>
 
-## What are Finalizers?
+<AtAGlance>
+  <Fact label="You implement">`IEntityFinalizer<TEntity>` with `FinalizeAsync`</Fact>
+  <Fact label="It runs">When a resource with your finalizer is deleted, one finalizer at a time</Fact>
+  <Fact label="You return">`Success` to release the resource, `Failure` to keep it</Fact>
+  <Fact label="Never">Wait forever for a system that is gone; the resource hangs in `Terminating`</Fact>
+</AtAGlance>
 
-Finalizers are markers on resources that prevent their deletion until certain conditions are met. They are used to:
+## Implement a finalizer
 
-- Ensure proper cleanup of dependent resources
-- Prevent accidental deletion of critical resources
-- Guarantee that cleanup operations are completed successfully
-
-## How Kubernetes Handles Finalizers
-
-When a resource is marked for deletion:
-
-1. Kubernetes adds a `deletionTimestamp` to the resource
-2. The resource remains in the cluster until all finalizers are removed
-3. Each finalizer must explicitly remove itself after completing its cleanup
-4. Only when all finalizers are removed is the resource actually deleted
-
-This mechanism guarantees that cleanup operations are:
-
-- Guaranteed to run
-- Executed in a controlled sequence
-- Completed before resource deletion
-
-## Implementing Finalizers
-
-To implement a finalizer, create a class that implements `IEntityFinalizer<TEntity>`:
-
-```csharp
-public class DemoEntityFinalizer(
-    ILogger<DemoEntityFinalizer> logger,
-    IKubernetesClient client) : IEntityFinalizer<V1DemoEntity>
+```csharp title="DemoEntityFinalizer.cs"
+public class DemoEntityFinalizer(ILogger<DemoEntityFinalizer> logger)
+    : IEntityFinalizer<V1DemoEntity>
 {
+    // highlight-start
     public async Task<ReconciliationResult<V1DemoEntity>> FinalizeAsync(
         V1DemoEntity entity,
         CancellationToken cancellationToken)
+    // highlight-end
     {
-        logger.LogInformation("Finalizing entity {Entity}", entity);
-
-        try
-        {
-            // Clean up resources
-            await CleanupResources(entity, cancellationToken);
-            return ReconciliationResult<V1DemoEntity>.Success(entity);
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Error finalizing entity {Entity}", entity);
-            // Return failure to prevent finalizer removal
-            return ReconciliationResult<V1DemoEntity>.Failure(
-                entity,
-                $"Finalization failed: {ex.Message}",
-                ex);
-        }
+        await DeleteExternalResourceAsync(entity, cancellationToken);
+        logger.LogInformation("Cleaned up {Entity}.", entity);
+        return ReconciliationResult<V1DemoEntity>.Success(entity);
     }
 }
 ```
 
-## Using Finalizers
+`RegisterComponents()` registers every finalizer of the project. Its identifier, e.g.
+`demo.kubeops.dev/demoentityfinalizer`, is in the generated constant
+`FinalizerRegistrations.DemoEntityFinalizerIdentifier`.
 
-By default, KubeOps automatically attaches finalizers to entities during reconciliation. This behavior can be configured through `OperatorSettings`. See [Finalizer Lifecycle](../configuration/lifecycle/finalizer-lifecycle) for details on controlling automatic finalizer attachment.
+## How finalizers work
 
-If you need manual control, you can use the `EntityFinalizerAttacher` delegate, which is injected into your controller:
+Deleting a resource with finalizers does not remove it: Kubernetes sets `metadata.deletionTimestamp`, the resource
+shows as `Terminating`, and it stays until its `finalizers` list is empty.
 
-```csharp
-[EntityRbac(typeof(V1DemoEntity), Verbs = RbacVerb.All)]
+```mermaid
+flowchart TB
+    U[kubectl delete]
+    A[API Server sets deletionTimestamp<br/>resource is Terminating]
+    R[Reconciler]
+    F[Your Finalizer<br/>FinalizeAsync]
+    L{Finalizers left?}
+    G[Kubernetes deletes the resource]
+    C[Your Controller<br/>DeletedAsync]
+
+    U --> A
+    A -->|watch event| R
+    R -->|calls the first<br/>finalizer| F
+    F -->|Success: finalizer removed| L
+    F -.->|retry after<br/>Failure or exception| R
+    L -->|yes, next event| R
+    L -->|no| G
+    G -->|Deleted event| C
+```
+
+<Steps>
+
+1. **KubeOps adds the finalizers.** Before it calls `ReconcileAsync`, KubeOps adds all registered finalizers to the
+   entity. See [Finalizer Lifecycle](../configuration/lifecycle/finalizer-lifecycle) to turn this off.
+2. **The user deletes the resource.** Kubernetes only sets the deletion timestamp; the resource stays.
+3. **The `Reconciler` calls the first finalizer** in the resource's list, instead of the controller. After a
+   `Success`, it removes that finalizer from the list.
+4. **The next finalizer follows** with the next watch event, one at a time and in list order. Finalizers never run in
+   parallel, so do not let them wait for each other.
+5. **Kubernetes deletes the resource** when the list is empty, and the controller's `DeletedAsync` runs.
+
+</Steps>
+
+| Result of `FinalizeAsync` | Effect |
+| --- | --- |
+| `Success(entity)` | The finalizer is removed |
+| `Failure(entity, message, exception, requeueAfter)` | The finalizer stays; retried only with `requeueAfter` |
+| A thrown exception | The finalizer stays; retried with [backoff](../configuration/reconciliation/parallel-reconciliation#error-retries) |
+
+KubeOps does not log the message of a `Failure`; log the reason yourself.
+
+## When to use a finalizer
+
+| You need to | Use |
+| --- | --- |
+| Delete Kubernetes resources your controller created | An [owner reference](./controllers#owner-references); Kubernetes deletes them with the entity |
+| Clean up outside the cluster: a database, a DNS record, a cloud resource | A finalizer |
+| Notify a system or log the deletion, where a miss is acceptable | `DeletedAsync` of the [controller](./controllers) |
+
+## Cleanup that can fail
+
+A finalizer runs again after a restart or a retry, so make it idempotent: treat "not found" as done. For each
+external system, decide whether a failure blocks the deletion:
+
+```csharp title="DemoEntityFinalizer.cs"
+public async Task<ReconciliationResult<V1DemoEntity>> FinalizeAsync(
+    V1DemoEntity entity,
+    CancellationToken cancellationToken)
+{
+    try
+    {
+        await DeleteExternalResourceAsync(entity, cancellationToken);
+    }
+    catch (ExternalResourceNotFoundException)
+    {
+        // already gone: done
+    }
+    catch (ExternalSystemUnavailableException e)
+    {
+        // temporary: keep the resource and try again
+        logger.LogWarning(e, "Cleanup of {Entity} postponed.", entity);
+        return ReconciliationResult<V1DemoEntity>.Failure(
+            entity,
+            "External system unavailable.",
+            e,
+            requeueAfter: TimeSpan.FromSeconds(30));
+    }
+    catch (ExternalPermissionException e)
+    {
+        // permanent: release the resource, someone cleans up by hand
+        logger.LogError(e, "Cleanup of {Entity} failed; releasing it.", entity);
+    }
+
+    return ReconciliationResult<V1DemoEntity>.Success(entity);
+}
+```
+
+- **Temporary errors:** return `Failure` with `requeueAfter`; the resource waits.
+- **Permanent errors:** log them and return `Success`, so the resource does not hang in `Terminating`.
+- **Several dependencies:** clean them up in the order they depend on each other, in one finalizer, or in several
+  finalizers that each own one dependency.
+
+## Attach finalizers manually {/* #using-finalizers */}
+
+With automatic attaching turned off, attach a finalizer in the controller with the injected
+`EntityFinalizerAttacher` delegate:
+
+```csharp title="V1DemoEntityController.cs"
 public class V1DemoEntityController(
-    ILogger<V1DemoEntityController> logger,
-    EntityFinalizerAttacher<DemoEntityFinalizer, V1DemoEntity> finalizer)
+    EntityFinalizerAttacher<DemoEntityFinalizer, V1DemoEntity> attachFinalizer)
     : IEntityController<V1DemoEntity>
 {
     public async Task<ReconciliationResult<V1DemoEntity>> ReconcileAsync(
         V1DemoEntity entity,
         CancellationToken cancellationToken)
     {
-        // Attach the finalizer to the entity
-        entity = await finalizer(entity, cancellationToken);
-
-        // Continue with reconciliation logic
-        logger.LogInformation("Reconciling entity {Entity}", entity);
-
+        // highlight-next-line
+        entity = await attachFinalizer(entity, cancellationToken);
+        // ...
         return ReconciliationResult<V1DemoEntity>.Success(entity);
     }
 
-    public async Task<ReconciliationResult<V1DemoEntity>> DeletedAsync(
-        V1DemoEntity entity,
-        CancellationToken cancellationToken)
-    {
-        logger.LogInformation("Entity {Entity} was deleted", entity);
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
-    }
+    // ...
 }
 ```
 
-## Best Practices
+## Common pitfalls
 
-### 1. Idempotency
+- **The resource hangs in `Terminating`.** A finalizer keeps failing, the operator is not running, or a `Failure`
+  without `requeueAfter` was returned, which is not retried on its own. See
+  [Entity is stuck in "Terminating"](../help/troubleshooting#entity-is-stuck-in-terminating).
+- **A finalizer identifier nobody handles.** If the first identifier in the list belongs to no registered finalizer,
+  for example after renaming the finalizer class, KubeOps only logs it and the resource stays. Remove the old
+  identifier from the resources.
 
-- Make finalizer logic idempotent
-- Handle cases where resources are already deleted
-- Check resource existence before attempting cleanup
-
-```csharp
-public async Task<ReconciliationResult<V1DemoEntity>> FinalizeAsync(
-    V1DemoEntity entity,
-    CancellationToken cancellationToken)
-{
-    // Check if resources still exist before cleanup
-    var resources = await GetResources(entity, cancellationToken);
-    if (!resources.Any())
-    {
-        // Resources already cleaned up
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
-    }
-
-    // Perform cleanup
-    await CleanupResources(resources, cancellationToken);
-    return ReconciliationResult<V1DemoEntity>.Success(entity);
-}
-```
-
-### 2. Error Handling
-
-- Use `ReconciliationResult.Failure()` for errors
-- Return failure results to prevent finalizer removal
-- Log errors with appropriate context
-- Include retry delays when appropriate
-
-```csharp
-public async Task<ReconciliationResult<V1DemoEntity>> FinalizeAsync(
-    V1DemoEntity entity,
-    CancellationToken cancellationToken)
-{
-    try
-    {
-        await FinalizeInternal(entity, cancellationToken);
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
-    }
-    catch (Exception ex)
-    {
-        logger.LogError(ex, "Error finalizing entity {Entity}", entity);
-        // Return failure to prevent finalizer removal
-        return ReconciliationResult<V1DemoEntity>.Failure(
-            entity,
-            $"Finalization failed: {ex.Message}",
-            ex,
-            requeueAfter: TimeSpan.FromMinutes(1));
-    }
-}
-```
-
-### 3. Resource Management
-
-- Clean up all resources created by the entity
-- Handle dependencies between resources
-- Consider cleanup order (e.g., delete pods before services)
-
-### 4. Finalizer Results
-
-The finalizer must return a `ReconciliationResult<TEntity>`:
-
-- **Success**: The finalizer is removed, and the entity is deleted
-- **Failure**: The finalizer remains, and the entity is requeued for retry
-
-```csharp
-public async Task<ReconciliationResult<V1DemoEntity>> FinalizeAsync(
-    V1DemoEntity entity,
-    CancellationToken cancellationToken)
-{
-    // Check if external resources exist
-    var externalResource = await GetExternalResource(entity.Spec.ResourceId);
-
-    if (externalResource == null)
-    {
-        // Already cleaned up
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
-    }
-
-    try
-    {
-        await DeleteExternalResource(externalResource, cancellationToken);
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
-    }
-    catch (Exception ex) when (IsRetryable(ex))
-    {
-        // Transient error - retry after delay
-        return ReconciliationResult<V1DemoEntity>.Failure(
-            entity,
-            "Failed to delete external resource",
-            ex,
-            requeueAfter: TimeSpan.FromSeconds(30));
-    }
-    catch (Exception ex)
-    {
-        // Permanent error - log and succeed to prevent stuck resource
-        logger.LogError(ex, "Permanent error during finalization, allowing deletion");
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
-    }
-}
-```
-
-## Common Pitfalls
-
-### 1. Stuck Resources
-
-If a finalizer fails to complete:
-
-- The resource will remain in the cluster
-- It will be marked for deletion but never actually deleted
-- The finalizer will be retried based on the `requeueAfter` value
-- Manual intervention may be required for permanent failures
-
-To fix stuck resources:
-
-1. Identify the failing finalizer
-2. Fix the underlying issue
-3. Check if the finalizer is being retried
-4. Manually remove the finalizer only if necessary:
-   ```bash
-   kubectl patch <resource> <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
-   ```
-
-:::warning[Manual Finalizer Removal]
-Only remove finalizers manually as a last resort. This can lead to orphaned resources and inconsistent cluster state.
+:::warning[Removing finalizers by hand]
+Removing a finalizer with `kubectl edit` or `kubectl patch` releases the resource but skips your cleanup, which can
+leave orphaned external resources. Use it only as a last resort.
 :::
 
-### 2. Assuming Finalizers Run in Parallel
+## Next steps
 
-KubeOps executes finalizers **sequentially, one at a time, in the order of the entity's finalizer
-list**: only the first finalizer is invoked; once it succeeds and is removed, the resulting
-`MODIFIED` event triggers the next one. Don't build finalizers that wait on each other — the
-later one simply won't run until the earlier one has completed. `DeletedAsync` on the controller
-fires only after **all** finalizers are removed.
-
-### 3. Blocking Deletion on an Unavailable Dependency
-
-A finalizer that requires an external system to respond will keep the resource in `Terminating`
-for as long as that system is down. Decide per dependency what "cleanup impossible" means: fail
-and retry (default), or log and succeed when the external resource is already gone / the cleanup
-is not critical. Treat "not found" responses from external systems as success — that is the
-idempotency case from Best Practice 1.
-
-## When to Use Finalizers
-
-Use finalizers when:
-
-- Resources need guaranteed cleanup
-- External systems need to be notified of deletion
-- Dependencies need to be cleaned up in a specific order
-- Resource deletion needs to be atomic
-
-Don't use finalizers for:
-
-- Simple logging or monitoring
-- Non-critical cleanup tasks
-- Operations that can be handled by the `DeletedAsync` method in controllers
+<NextSteps
+  items={[
+    { title: "Finalizer Lifecycle", href: "/docs/operator/configuration/lifecycle/finalizer-lifecycle", description: "Turn automatic attaching and removing off." },
+    { title: "Controllers", href: "/docs/operator/building-blocks/controllers", description: "Owner references and the event pipeline." },
+    { title: "Troubleshooting", href: "/docs/operator/help/troubleshooting", description: "Resources stuck in Terminating and other common problems." },
+  ]}
+/>

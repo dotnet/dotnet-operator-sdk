@@ -67,8 +67,8 @@ builder.Services
 
 **Migration:** start a tunnel to the HTTP port of the operator and replace `AddDevelopmentTunnel(port)` with
 `UseExternalWebhookEndpoint(...)`. Without arguments, it reads the URL from `KubeOps:Webhooks:ExternalUrl`. In an
-Aspire AppHost, `WithWebhookDevTunnel()` starts the tunnel. See [Tunnel](../../building-blocks/webhooks.mdx#tunnel)
-and [Aspire](../../building-blocks/webhooks.mdx#aspire).
+Aspire AppHost, `WithWebhookDevTunnel()` starts the tunnel. See [Tunnel](../../getting-started/local-development.mdx#tunnel)
+and [Aspire](../../getting-started/local-development.mdx#aspire).
 
 ## Webhooks derived through an own base class are registered
 

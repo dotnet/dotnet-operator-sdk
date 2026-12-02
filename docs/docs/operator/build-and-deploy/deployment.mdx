@@ -177,7 +177,7 @@ kubectl apply -f https://github.com/your-org/your-operator/releases/download/v1.
 
 1. **Image and CRD versioning**: Tag operator images with the release version (never deploy
    `latest`) and version your entities via the `ApiVersion` in the
-   [`[KubernetesEntity]` attribute](../building-blocks/entities#entity-attributes). Introducing a
+   [`[KubernetesEntity]` attribute](../building-blocks/entities#entity). Introducing a
    new entity version requires a [conversion webhook](../building-blocks/webhooks#conversion-webhooks)
    so existing objects stay readable.
 
@@ -185,7 +185,7 @@ kubectl apply -f https://github.com/your-org/your-operator/releases/download/v1.
 
    - Use non-root users in Docker images (the generated Dockerfile already does)
    - Implement proper [RBAC](./rbac) rules following the principle of least privilege
-   - Serve webhooks over TLS with valid certificates (see [Webhooks — Local Development Considerations](../building-blocks/webhooks#local-development-considerations) for certificate options)
+   - Serve webhooks over TLS with valid certificates (see [Local Development](../getting-started/local-development#certificate-provider) for certificates during development)
 
 3. **Observability**: Configure resource requests/limits in the deployment manifest and wire up
    [logging, tracing, and metrics](../observability/logging) — the
