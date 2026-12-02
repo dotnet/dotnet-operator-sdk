@@ -1,53 +1,76 @@
 ---
 title: Controllers
-description: Implementing Controller Logic
+description: Reconcile your entities to their desired state
 sidebar_position: 2
 ---
 
 # Controllers
 
-Controllers are the heart of your Kubernetes operator. They implement the reconciliation logic that ensures your custom resources are in the desired state.
+<Lead>
+A controller keeps the resources of one entity type in the state their `spec` describes. KubeOps watches the
+cluster, queues the changes and calls your controller; you write what should happen.
+</Lead>
 
-## Creating a Controller
+<AtAGlance>
+  <Fact label="You implement">`IEntityController<TEntity>` with `ReconcileAsync` and `DeletedAsync`</Fact>
+  <Fact label="It runs">For new resources and `spec` changes, at startup and when requeued</Fact>
+  <Fact label="You return">`Success`, `Success` with `requeueAfter`, or `Failure`</Fact>
+  <Fact label="Never">Change the `spec` you reconcile, or clean up in `DeletedAsync`</Fact>
+</AtAGlance>
 
-To create a controller, create a class that implements `IEntityController<TEntity>` where `TEntity` is your custom entity type:
+## Implement a controller
 
-```csharp
+```csharp title="V1DemoEntityController.cs"
 public class V1DemoEntityController(
     ILogger<V1DemoEntityController> logger,
     IKubernetesClient client) : IEntityController<V1DemoEntity>
 {
+    // highlight-start
     public async Task<ReconciliationResult<V1DemoEntity>> ReconcileAsync(
         V1DemoEntity entity,
         CancellationToken cancellationToken)
     {
-        logger.LogInformation("Reconciling entity {Entity}.", entity);
-        // Implement your reconciliation logic here
+        // bring the cluster to the state of entity.Spec
         return ReconciliationResult<V1DemoEntity>.Success(entity);
     }
+    // highlight-end
 
-    public async Task<ReconciliationResult<V1DemoEntity>> DeletedAsync(
+    public Task<ReconciliationResult<V1DemoEntity>> DeletedAsync(
         V1DemoEntity entity,
         CancellationToken cancellationToken)
     {
-        logger.LogInformation("Deleting entity {Entity}.", entity);
-        // Implement your cleanup logic here
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
+        logger.LogInformation("Entity {Entity} was deleted.", entity);
+        return Task.FromResult(
+            ReconciliationResult<V1DemoEntity>.Success(entity));
     }
 }
 ```
 
-## Resource Watcher
+`RegisterComponents()` in `Program.cs` registers every controller of the project. To register one by hand, call
+`AddController<V1DemoEntityController, V1DemoEntity>()`.
 
-When you create a controller, KubeOps automatically creates a resource watcher (informer) for your entity type. This watcher:
+## How reconciliation works
 
-- Monitors the Kubernetes API for changes to your custom resources
-- Triggers reconciliation when resources are added, modified, or deleted
-- Maintains a local cache of resources to reduce API server load
+A controller does not react to individual changes. Each call of `ReconcileAsync` gets the **current** resource and
+brings the cluster to the state its `spec` describes: read the actual state, compare it with the desired state,
+change what differs and report the result in `status`. The same call runs again after every relevant change, after
+a restart and after a requeue, so it must lead to the same result no matter how often it runs.
 
-## The Event Pipeline
+| Method | Called when |
+| --- | --- |
+| `ReconcileAsync` | A resource is created or its `spec` changes, once per resource at startup, and when requeued |
+| `DeletedAsync` | A resource is gone, after all finalizers have run |
 
-When a watch event arrives from the Kubernetes API server, KubeOps routes it through a fixed pipeline before your controller code runs:
+:::warning[`DeletedAsync` is not a cleanup hook]
+`DeletedAsync` runs only if the operator sees the deletion; a deletion while the operator is down is missed. If a
+resource is deleted and recreated under the same name, `DeletedAsync` of the old one may run after `ReconcileAsync`
+of the new one. Use it for logging or notifications, and clean up with [owner references](#owner-references) or
+[finalizers](./finalizer).
+:::
+
+### The event pipeline
+
+Every watch event passes the same steps before your code runs:
 
 ```mermaid
 flowchart TB
@@ -69,528 +92,257 @@ flowchart TB
     F -.->|requeueAfter| Q
 ```
 
-| Component | Responsibility |
-|---|---|
-| `ResourceWatcher` | Receives raw watch events, skips events without a generation change, enqueues the rest |
-| `TimedEntityQueue` | Holds entries until their scheduled time; supports immediate and delayed dispatch |
-| `EntityQueueBackgroundService` | Controls parallelism via a global semaphore and per-UID locks before handing off to the reconciler |
-| `Reconciler` | Resolves the controller, manages finalizer attach/detach, calls either `ReconcileAsync`/`DeletedAsync` on the controller or `FinalizeAsync` on a registered finalizer |
-| Your Controller | Implements the business logic for desired-state reconciliation |
-| Your Finalizer | Runs cleanup logic before a resource is deleted; invoked instead of the controller when finalization is required |
+<Steps>
 
-The `requeueAfter` path (dashed) is triggered when your controller returns a `ReconciliationResult` with a non-zero `RequeueAfter` value.
+1. **`ResourceWatcher`** receives the watch events. By default it passes on new resources, `spec` changes and
+   deletions; status, label and annotation changes stop here, so writing the status does not trigger your
+   controller again. To react to every change, see [Reconcile Strategy](../configuration/reconciliation/reconcile-strategy).
+2. **`TimedEntityQueue`** holds each entry until its time: watch events right away, requeued entities after their
+   delay.
+3. **`EntityQueueBackgroundService`** reads the current entity from the API server and limits the work: at most
+   `MaxParallelReconciliations` entities at once (default: twice the CPU cores), and never the same entity twice at
+   the same time. A second event for a running entity waits by default; see
+   [Parallel Reconciliation](../configuration/reconciliation/parallel-reconciliation).
+4. **`Reconciler`** decides what runs. For a resource that is being deleted, it calls `FinalizeAsync` of the first
+   finalizer in its list and removes that finalizer after a success. Otherwise it adds the registered finalizers and
+   calls `ReconcileAsync`, or `DeletedAsync` once the resource is gone.
+5. **Your controller or finalizer** returns a result. With `requeueAfter`, the entity goes back into the queue.
 
-KubeOps creates one such pipeline — watcher, queue, and background service — **per registered controller**. Multiple controllers for the same entity type (for example with different label selectors) therefore run fully independent pipelines that never suppress each other's events — see [Multiple Controllers per Entity](#multiple-controllers-per-entity). With the opt-in `WatchStrategy.SharedPerEntity`, a single shared watcher per entity type replaces the per-controller watchers and dispatches each event to all pipelines whose label selectors match — see [Watch Strategy](../configuration/reconciliation/watch-strategy) for the trade-offs.
+</Steps>
 
-## Reconciliation Loop
+KubeOps builds one such pipeline per registered controller, so several controllers of one entity type never
+suppress each other's events. With `WatchStrategy.SharedPerEntity`, one watcher per entity type feeds all of them;
+see [Watch Strategy](../configuration/reconciliation/watch-strategy).
 
-The reconciliation loop is the core of your operator's functionality. It consists of two main methods:
+## Write ReconcileAsync
 
-### ReconcileAsync
-
-This method is called when:
-
-- A new resource is created
-- An existing resource is modified
-- The operator starts up and discovers existing resources
-
-```csharp
+```csharp title="V1DemoEntityController.cs"
 public async Task<ReconciliationResult<V1DemoEntity>> ReconcileAsync(
     V1DemoEntity entity,
     CancellationToken cancellationToken)
 {
-    // Check if required resources exist
     var deployment = await client.GetAsync<V1Deployment>(
-        entity.Spec.DeploymentName,
-        entity.Namespace(),
-        cancellationToken);
-
-    if (deployment == null)
+        entity.Name(), entity.Namespace(), cancellationToken);
+    if (deployment is null)
     {
-        // Create the deployment if it doesn't exist
         await client.CreateAsync(
             new V1Deployment
             {
-                Metadata = new V1ObjectMeta
+                Metadata = new()
                 {
-                    Name = entity.Spec.DeploymentName,
-                    NamespaceProperty = entity.Namespace()
+                    Name = entity.Name(),
+                    NamespaceProperty = entity.Namespace(),
                 },
-                Spec = new V1DeploymentSpec
-                {
-                    Replicas = entity.Spec.Replicas,
-                    // ... other deployment configuration
-                }
-            }.WithControllerReference(entity), // deleted together with the entity
+                // ...
+            // highlight-next-line
+            }.WithControllerReference(entity),
             cancellationToken);
     }
 
-    // Update status to reflect current state
-    entity.Status.LastReconciled = DateTime.UtcNow;
-    await client.UpdateStatusAsync(entity, cancellationToken);
+    if (entity.Status.DemoStatus != "Ready")
+    {
+        entity.Status.DemoStatus = "Ready";
+        // highlight-next-line
+        entity = await client.UpdateStatusAsync(entity, cancellationToken);
+    }
 
     return ReconciliationResult<V1DemoEntity>.Success(entity);
 }
 ```
 
-### DeletedAsync
+- **Idempotent.** Check the current state before you change it; the same call may run any number of times.
+- **Status only.** Write the status with `UpdateStatusAsync`. Changing the `spec` of the entity you reconcile
+  triggers the next reconciliation and conflicts with the user's writes.
+- **Fresh objects.** Continue with the object a client call returns; the old one has an outdated `resourceVersion`.
+- **Fast.** A running reconciliation holds one of the parallel slots. Start slow work, return
+  `Success(entity, requeueAfter)` and check the result in the next run.
+- **Cancellation.** Pass the `CancellationToken` on; it is cancelled on shutdown and when the operator loses
+  leadership.
 
-:::warning[Important]
-The `DeletedAsync` method is informational only and executes asynchronously without guarantees. While it is called when a resource is deleted, it cannot ensure proper cleanup. For reliable resource cleanup, use [finalizers](./finalizer).
+## Return a result
+
+| Return | Effect |
+| --- | --- |
+| `Success(entity)` | Done until the next change |
+| `Success(entity, requeueAfter)` | Reconciles again after the delay |
+| `Failure(entity, message, exception, requeueAfter)` | Counted as failed; retried only with `requeueAfter` |
+| A thrown exception | Retried with [exponential backoff](../configuration/reconciliation/parallel-reconciliation#error-retries), by default up to 5 times |
+
+Let unexpected exceptions propagate to get the retries. Return `Failure` for errors that a retry does not fix, such
+as an invalid `spec`. KubeOps does not log the message of a `Failure`, so log the reason yourself:
+
+```csharp
+if (string.IsNullOrEmpty(entity.Spec.Username))
+{
+    logger.LogWarning("{Entity} has no username.", entity);
+    return ReconciliationResult<V1DemoEntity>.Failure(
+        entity, "spec.username is empty.");
+}
+```
+
+### Requeuing entities
+
+Return `Success(entity, TimeSpan.FromMinutes(5))` to reconcile again later, e.g. to poll an external system, to
+wait for a dependency or to check a status periodically. To schedule a reconciliation from elsewhere, such as an
+HTTP endpoint or a message consumer, inject the `EntityQueue<TEntity>` delegate; see
+[External Triggers](../configuration/reconciliation/external-triggers).
+
+:::info[Requeues are lost on restart]
+The queue lives in memory, so scheduled reconciliations are lost when the operator restarts. For a durable queue,
+see [Queue Strategy](../configuration/reconciliation/queue-strategy).
 :::
 
-This method is called when a resource is deleted, but should only be used for:
+## Owner references
 
-- Logging deletion events
-- Triggering non-critical cleanup tasks
-- Updating external systems about the deletion
+Give the resources a controller creates, such as the `Deployment` above, an owner reference to the entity.
+Kubernetes then deletes them together with the entity. The extensions are in `KubeOps.Abstractions.Entities`:
 
-If an object is deleted and recreated under the same name, `DeletedAsync` for the old object and
-`ReconcileAsync` for the new one are independent reconciliations and may run in any order or in
-parallel. Do not clean up resources in `DeletedAsync` by a name derived from the entity alone — the
-recreated object may already own them. Use [owner references](#owner-references) or
-[finalizers](./finalizer) instead.
+| Method | Result |
+| --- | --- |
+| `WithControllerReference(owner)` | Adds `owner` as controller (`controller` and `blockOwnerDeletion`: `true`) |
+| `WithOwnerReference(owner)` | Adds `owner` as plain owner |
+| `MakeControllerReference()`, `MakeOwnerReference()` | Create the `V1OwnerReference` without adding it |
 
-```csharp
-public async Task<ReconciliationResult<V1DemoEntity>> DeletedAsync(
-    V1DemoEntity entity,
-    CancellationToken cancellationToken)
-{
-    // Log the deletion event
-    logger.LogInformation("Entity {Entity} was deleted.", entity);
+To read the controller of a resource, use `GetController()` from the Kubernetes client (`k8s.Models`); it returns
+`null` if there is none.
 
-    // Update external systems if needed
-    await NotifyExternalSystem(entity, cancellationToken);
+- **Repeated calls.** A reference to the same owner (API group, kind and name) is replaced, e.g. with the new `uid`
+  of a recreated owner, so you can call the methods in every reconciliation. An existing `controller` flag stays, so
+  `WithOwnerReference` never demotes a controller reference.
+- **One controller.** `WithControllerReference` throws an `InvalidOperationException` if another owner is already
+  the controller.
+- **Existing owner, same namespace.** The owner needs a name and a `uid`, so create or read it first; items from
+  `ListAsync` work as well. Set the namespace of the resource first. Both methods throw an `ArgumentException` if
+  the owner is in another namespace, or is namespaced while the resource is cluster-scoped.
+- **Foreground deletion.** `kubectl delete --cascade=foreground` waits for resources with
+  `blockOwnerDeletion: true`. On clusters with the `OwnerReferencesPermissionEnforcement` admission plugin, as on
+  OpenShift, add the permission to update the owner's finalizers; the generated RBAC does not include it:
 
-    return ReconciliationResult<V1DemoEntity>.Success(entity);
-}
-```
+  ```csharp
+  [GenericRbac(
+      Groups = ["demo.kubeops.dev"],
+      Resources = ["demoentities/finalizers"],
+      Verbs = RbacVerb.Update)]
+  ```
 
-## Reconciliation Results
+## RBAC
 
-All reconciliation methods must return a `ReconciliationResult<TEntity>`. This provides a standardized way to communicate the outcome of reconciliation operations.
-
-### Success Results
-
-Return a success result when reconciliation completes without errors:
-
-```csharp
-public async Task<ReconciliationResult<V1DemoEntity>> ReconcileAsync(
-    V1DemoEntity entity,
-    CancellationToken cancellationToken)
-{
-    // Perform reconciliation
-    await ApplyDesiredState(entity, cancellationToken);
-
-    // Return success
-    return ReconciliationResult<V1DemoEntity>.Success(entity);
-}
-```
-
-### Failure Results
-
-Return a failure result when reconciliation encounters an error:
-
-```csharp
-public async Task<ReconciliationResult<V1DemoEntity>> ReconcileAsync(
-    V1DemoEntity entity,
-    CancellationToken cancellationToken)
-{
-    try
-    {
-        await ApplyDesiredState(entity, cancellationToken);
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
-    }
-    catch (Exception ex)
-    {
-        logger.LogError(ex, "Failed to reconcile entity {Name}", entity.Name());
-        return ReconciliationResult<V1DemoEntity>.Failure(
-            entity,
-            "Failed to apply desired state",
-            ex);
-    }
-}
-```
-
-### Requeuing Entities
-
-You can request automatic requeuing by specifying a `requeueAfter` parameter on the result:
-
-```csharp
-// Requeue after 5 minutes
-return ReconciliationResult<V1DemoEntity>.Success(entity, TimeSpan.FromMinutes(5));
-```
-
-This is useful for:
-- Polling external resources
-- Implementing retry logic with backoff
-- Periodic status checks
-- Waiting for external dependencies
-
-You can also enqueue an entity manually from within your controller using the `EntityQueue<TEntity>` delegate injected via DI. This allows you to schedule a reconciliation outside the normal return path:
-
-```csharp
-public class V1DemoEntityController(
-    EntityQueue<V1DemoEntity> queue) : IEntityController<V1DemoEntity>
-{
-    public async Task<ReconciliationResult<V1DemoEntity>> ReconcileAsync(
-        V1DemoEntity entity,
-        CancellationToken cancellationToken)
-    {
-        // Schedule a follow-up reconciliation in 30 seconds without returning a result.
-        // The delegate returns Task<bool>; await it (false means the enqueue was dropped).
-        await queue(entity, ReconciliationType.Modified, ReconciliationTriggerSource.Operator,
-            TimeSpan.FromSeconds(30), retryCount: 0, cancellationToken);
-
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
-    }
-    // ...
-}
-```
-
-:::info[Durable Queue]
-By default, queue entries are held in memory and lost on operator restart. To back the queue with an external system, see [Queue Strategy](../configuration/reconciliation/queue-strategy).
-:::
-
-### Error Handling with Results
-
-The `ReconciliationResult` provides structured error handling:
-
-```csharp
-public async Task<ReconciliationResult<V1DemoEntity>> ReconcileAsync(
-    V1DemoEntity entity,
-    CancellationToken cancellationToken)
-{
-    if (!await ValidateConfiguration(entity))
-    {
-        return ReconciliationResult<V1DemoEntity>.Failure(
-            entity,
-            "Configuration validation failed: Required field 'DeploymentName' is empty",
-            requeueAfter: TimeSpan.FromMinutes(1));
-    }
-
-    try
-    {
-        await ReconcileInternal(entity, cancellationToken);
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
-    }
-    catch (KubernetesException ex) when (ex.Status.Code == 409)
-    {
-        // Conflict - retry after short delay
-        return ReconciliationResult<V1DemoEntity>.Failure(
-            entity,
-            "Resource conflict detected",
-            ex,
-            requeueAfter: TimeSpan.FromSeconds(5));
-    }
-    catch (Exception ex)
-    {
-        logger.LogError(ex, "Unexpected error during reconciliation");
-        return ReconciliationResult<V1DemoEntity>.Failure(
-            entity,
-            $"Reconciliation failed: {ex.Message}",
-            ex,
-            requeueAfter: TimeSpan.FromMinutes(5));
-    }
-}
-```
-
-## Important Considerations
-
-### What Triggers Reconciliation
-
-With the default settings, your controller only sees events for **spec changes** (and deletion
-handling): status, label, and annotation updates are deduplicated away before they reach the
-queue. This is intentional — write status from your controller without re-triggering yourself.
-The exact rules and the `ByResourceVersion` alternative are described in
-[Reconcile Strategy](../configuration/reconciliation/reconcile-strategy); the cache mechanics behind the
-deduplication in [Caching](../configuration/reconciliation/caching).
-
-### Parallel Reconciliation
-
-`EntityQueueBackgroundService` enforces two levels of concurrency control before calling your controller:
-
-1. A global `SemaphoreSlim` limits total concurrent reconciliations to `ParallelReconciliationSettings.MaxParallelReconciliations` (default: `Environment.ProcessorCount * 2`).
-2. A per-UID `SemaphoreSlim` prevents two reconciliations for the same entity from running simultaneously.
-
-When a second event for the same UID arrives while a reconciliation is in progress, the configured
-`ConflictStrategy` applies (`WaitForCompletion` by default). See
-[Parallel Reconciliation](../configuration/reconciliation/parallel-reconciliation)
-to change the defaults.
-
-### RBAC Requirements
-
-Controllers need appropriate RBAC permissions to function. Use the `[EntityRbac]` attribute to specify required permissions:
+Declare the permissions your controller needs with `[EntityRbac]`; the CLI generates the RBAC rules from them. See
+[RBAC](../build-and-deploy/rbac).
 
 ```csharp
 [EntityRbac(typeof(V1DemoEntity), Verbs = RbacVerb.All)]
-public class V1DemoEntityController(
-    ILogger<V1DemoEntityController> logger,
-    IKubernetesClient client) : IEntityController<V1DemoEntity>
-{
-    // Controller implementation
-}
-```
-
-For more details about RBAC configuration, see the [RBAC documentation](../build-and-deploy/rbac).
-
-## Best Practices
-
-### Idempotency
-
-- Make your reconciliation logic idempotent
-- The same reconciliation should be safe to run multiple times
-- Always check the current state before making changes
-
-```csharp
-public async Task<ReconciliationResult<V1DemoEntity>> ReconcileAsync(
-    V1DemoEntity entity,
-    CancellationToken cancellationToken)
-{
-    // Check if required resources exist
-    if (await IsDesiredState(entity, cancellationToken))
-    {
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
-    }
-
-    // Only make changes if needed
-    await ApplyDesiredState(entity, cancellationToken);
-    return ReconciliationResult<V1DemoEntity>.Success(entity);
-}
-```
-
-### Error Handling
-
-- Use `ReconciliationResult.Failure()` for errors
-- Include meaningful error messages
-- Use the `requeueAfter` parameter for retry logic
-- Preserve exception information
-
-```csharp
-public async Task<ReconciliationResult<V1DemoEntity>> ReconcileAsync(
-    V1DemoEntity entity,
-    CancellationToken cancellationToken)
-{
-    try
-    {
-        await ReconcileInternal(entity, cancellationToken);
-        return ReconciliationResult<V1DemoEntity>.Success(entity);
-    }
-    catch (Exception ex)
-    {
-        logger.LogError(ex, "Error reconciling entity {Name}", entity.Name());
-        return ReconciliationResult<V1DemoEntity>.Failure(
-            entity,
-            $"Reconciliation failed: {ex.Message}",
-            ex,
-            requeueAfter: TimeSpan.FromMinutes(1));
-    }
-}
-```
-
-### Resource Management
-
-- Clean up resources when entities are deleted
-- Use finalizers to ensure proper cleanup
-- Monitor resource usage and implement limits
-
-### Performance
-
-- Keep reconciliation logic efficient
-- Avoid long-running operations in the reconciliation loop
-- Use background tasks for time-consuming operations
-
-## Owner References
-
-Give the resources that a controller creates for an entity, such as a `ConfigMap` or a `Deployment`, an
-owner reference to the entity. The Kubernetes garbage collector then deletes them together with the entity.
-`KubeOps.Abstractions` (namespace `KubeOps.Abstractions.Entities`) provides these extensions for every
-`IKubernetesObject<V1ObjectMeta>`:
-
-| Method                                               | Result                                                                    |
-| ---------------------------------------------------- | ------------------------------------------------------------------------- |
-| `WithControllerReference(owner)`                     | Adds `owner` as controller (`controller`, `blockOwnerDeletion`: `true`)   |
-| `WithOwnerReference(owner)`                          | Adds `owner` as plain owner, without `controller` or `blockOwnerDeletion` |
-| `MakeControllerReference()` / `MakeOwnerReference()` | Create the `V1OwnerReference` of an owner without adding it               |
-
-The controller reference of a resource is returned by `GetController()` of the Kubernetes client
-(`k8s.Models.ModelExtensions`), or `null` if there is none.
-
-Use `WithControllerReference` for the resources a controller manages:
-
-```csharp
-public async Task<ReconciliationResult<V1DemoEntity>> ReconcileAsync(
-    V1DemoEntity entity,
-    CancellationToken cancellationToken)
-{
-    var configMap = new V1ConfigMap
-    {
-        Metadata = new()
-        {
-            Name = $"{entity.Name()}-config",
-            NamespaceProperty = entity.Namespace(),
-        },
-        Data = new Dictionary<string, string> { ["username"] = entity.Spec.Username },
-    }.WithControllerReference(entity);
-
-    await client.SaveAsync(configMap, cancellationToken);
-    return ReconciliationResult<V1DemoEntity>.Success(entity);
-}
-```
-
-- **One controller.** A resource has at most one controller reference. `WithControllerReference` throws an
-  `InvalidOperationException` if another owner is already the controller.
-- **No duplicates.** A reference to the same owner (same API group, kind and name; the version is ignored) is
-  replaced instead of added again, e.g. with the new `uid` of a recreated owner. `controller` and
-  `blockOwnerDeletion` of the existing reference stay as they are, so `WithOwnerReference` keeps a controller
-  reference to that owner.
-- **Existing owner.** The owner needs a name and a `uid`, so it must have been created or read from the API
-  server. Both methods throw an `ArgumentException` otherwise. If the owner carries no `apiVersion` or `kind`,
-  as the items of a list response, they are taken from its type.
-- **Same namespace.** An owner must be cluster-scoped or in the namespace of the resource, and a cluster-scoped
-  resource cannot have a namespaced owner. Both methods throw an `ArgumentException` otherwise, because the
-  garbage collector treats such an owner as missing and deletes the resource. Set the namespace of the resource
-  before you add the owner.
-- **Foreground deletion.** Because of `blockOwnerDeletion: true`, a foreground deletion of the entity
-  (`kubectl delete --cascade=foreground`) waits until the resource is gone. On clusters with the
-  `OwnerReferencesPermissionEnforcement` admission plugin, as on OpenShift, setting it requires `update`
-  on the `finalizers` subresource of the owner; the generated RBAC does not include it:
-
-  ```csharp
-  [GenericRbac(Groups = ["demo.kubeops.dev"], Resources = ["demoentities/finalizers"], Verbs = RbacVerb.Update)]
-  ```
-
-## Filtering Watched Resources
-
-By default, a controller's resource watcher observes all resources of the given entity type
-cluster-wide. If `OperatorSettings.Namespace` is configured, the watcher is automatically
-scoped to that namespace instead.
-You can further restrict the watched set using **label selectors** and **field selectors**.
-
-### Label Selectors
-
-Implement `IEntityLabelSelector<TEntity>` to filter resources by label expressions.
-See the [Kubernetes Label Selectors documentation](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#label-selectors) for the full syntax reference.
-Register it when adding the controller:
-
-```csharp
-public class MyDemoEntityLabelSelector : IEntityLabelSelector<V1DemoEntity>
-{
-    public ValueTask<string?> GetLabelSelectorAsync(CancellationToken cancellationToken) =>
-        ValueTask.FromResult<string?>(new EqualsLabelSelector("app", "my-operator"));
-}
-
-// Registration
-builder.Services.AddKubernetesOperator()
-    .AddControllerWithLabelSelector<V1DemoEntityController, V1DemoEntity, MyDemoEntityLabelSelector>();
-```
-
-When no label selector is needed, the built-in `DefaultEntityLabelSelector<TEntity>` returns `null`
-(no filtering).
-
-### Field Selectors
-
-Kubernetes field selectors filter by resource fields (e.g. `metadata.name`, `metadata.namespace`).
-They support `=` / `==` (equality) and `!=` (inequality) operators, and only a small subset of
-fields per resource type.
-See the [Kubernetes Field Selectors documentation](https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/) for the full syntax reference.
-
-Implement `IEntityFieldSelector<TEntity>` and register it when adding the controller:
-
-```csharp
-public class MyDemoEntityFieldSelector : IEntityFieldSelector<V1DemoEntity>
-{
-    public ValueTask<string?> GetFieldSelectorAsync(CancellationToken cancellationToken) =>
-        ValueTask.FromResult<string?>(new EqualsFieldSelector("metadata.name", "my-demo-entity"));
-}
-
-// Registration
-builder.Services.AddKubernetesOperator()
-    .AddControllerWithFieldSelector<V1DemoEntityController, V1DemoEntity, MyDemoEntityFieldSelector>();
-```
-
-When no field selector is needed, the built-in `DefaultEntityFieldSelector<TEntity>` returns `null`
-(no filtering).
-
-### Summary of Registration Methods
-
-| Method | Label Selector | Field Selector |
-|---|---|---|
-| `AddController<TImpl, TEntity>()` | Default (none) | Default (none) |
-| `AddControllerWithLabelSelector<TImpl, TEntity, TLabel>()` | Custom | Default (none) |
-| `AddControllerWithFieldSelector<TImpl, TEntity, TField>()` | Default (none) | Custom |
-
-### Declaring Selectors with Attributes
-
-Instead of calling the `AddControllerWith…Selector` methods manually, you can annotate the
-controller class. The source generator picks the attribute up and emits the matching registration
-into `RegisterControllers()` / `RegisterComponents()`:
-
-```csharp
-[LabelSelector(typeof(MyDemoEntityLabelSelector))]
-public class V1DemoEntityController : IEntityController<V1DemoEntity>
-{
-    // ...
-}
-
-// or
-[FieldSelector(typeof(MyDemoEntityFieldSelector))]
+[EntityRbac(typeof(V1Deployment), Verbs = RbacVerb.All)]
 public class V1DemoEntityController : IEntityController<V1DemoEntity>
 {
     // ...
 }
 ```
 
-A controller supports one selector kind at a time (label **or** field selector), matching the
-builder methods. Declaring both `[LabelSelector]` and `[FieldSelector]` on the same controller is a
-compile-time error (`KOG001`); split the work into two controllers instead.
+## Filtering watched resources
 
-## Multiple Controllers per Entity
+A controller watches all resources of its entity type, or only those in `OperatorSettings.Namespace` if it is set.
+Narrow the set with a label or a field selector.
 
-The same entity type can be served by **multiple independent controllers**, each with its own label
-or field selector. Every registration creates a fully separate watch → queue → reconcile pipeline,
-so controllers with overlapping selectors both reconcile an entity that matches both:
+### Label and field selectors {/* #label-selectors */}
+
+<Tabs groupId="selector">
+<TabItem value="label" label="Label selector">
+
+Implement `IEntityLabelSelector<TEntity>`
+([syntax](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#label-selectors)):
 
 ```csharp
-builder.Services.AddKubernetesOperator()
-    .AddControllerWithLabelSelector<ManagedController, V1DemoEntity, ManagedLabelSelector>()
-    .AddControllerWithLabelSelector<ConfigController, V1DemoEntity, ConfigLabelSelector>();
+public class DemoLabelSelector : IEntityLabelSelector<V1DemoEntity>
+{
+    public ValueTask<string?> GetLabelSelectorAsync(CancellationToken token) =>
+        ValueTask.FromResult<string?>(
+            new EqualsLabelSelector("app", "my-operator"));
+}
 ```
 
-Notes:
+</TabItem>
+<TabItem value="field" label="Field selector">
 
-- Each pipeline maintains its own watch connection, queue, and deduplication cache, so the
-  controllers never suppress each other's events — even for the same object.
-- The same object is never reconciled by two of its controllers **concurrently**: a per-entity-type
-  coordinator serializes reconciliation per object UID (and enforces one shared
-  [parallelism budget](../configuration/reconciliation/parallel-reconciliation)). Finalizers are **entity-global** —
-  they are attached once and, under that same lock, are **not executed concurrently or duplicated
-  solely because multiple controllers match** the object. This is not general exactly-once execution
-  (e.g. a process crash between an external side effect and the finalizer removal can still re-run it),
-  so finalizers must remain idempotent.
-- Registering the exact same controller/selector combination twice throws at registration time
-  (it would only open a redundant watch stream).
-- The `EntityQueue<TEntity>` requeue delegate routes to the pipeline the current reconciliation
-  originated from. Inject it into the controller (or another scoped service); with multiple
-  controllers per entity it cannot be resolved from a singleton.
-- N controllers means N watch connections per entity type by default. If that becomes a concern
-  (many controllers, many objects, overlapping selectors), switch to the shared watch mode — see
-  [Watch Strategy](../configuration/reconciliation/watch-strategy).
+Implement `IEntityFieldSelector<TEntity>`. Field selectors support `=`, `==` and `!=` on a few fields per type,
+such as `metadata.name`
+([syntax](https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/)):
 
-:::warning
-Multiple controllers per entity are supported only on the **default in-memory queue** with
-**non-custom leader election** (`LeaderElectionType.None` or `LeaderElectionType.Single`), where each
-pipeline owns its queue and reconciler. Under
-[`QueueStrategy.Custom`](../configuration/reconciliation/queue-strategy#custom) or
-[`LeaderElectionType.Custom`](../configuration/lifecycle/leader-election) all pipelines share a single
-user-owned queue and a single reconciler with no per-pipeline identity, so only **one controller per
-entity** is allowed — registering a second one throws an `InvalidOperationException`.
+```csharp
+public class DemoFieldSelector : IEntityFieldSelector<V1DemoEntity>
+{
+    public ValueTask<string?> GetFieldSelectorAsync(CancellationToken token) =>
+        ValueTask.FromResult<string?>(
+            new EqualsFieldSelector("metadata.name", "my-demo-entity"));
+}
+```
+
+</TabItem>
+</Tabs>
+
+### Declaring selectors with attributes
+
+Put the selector on the controller; `RegisterComponents()` registers the controller with it:
+
+```csharp
+[LabelSelector(typeof(DemoLabelSelector))]
+public class V1DemoEntityController : IEntityController<V1DemoEntity>
+{
+    // ...
+}
+```
+
+A controller has either a label or a field selector; both on one controller is the build error `KOG001`. To
+register by hand:
+
+| Method | Selector |
+| --- | --- |
+| `AddController<TImpl, TEntity>()` | None |
+| `AddControllerWithLabelSelector<TImpl, TEntity, TLabel>()` | Label selector |
+| `AddControllerWithFieldSelector<TImpl, TEntity, TField>()` | Field selector |
+
+## Multiple controllers per entity
+
+Register several controllers for one entity type, each with its own selector. A resource that matches several
+selectors is reconciled by each of those controllers:
+
+```csharp title="Program.cs"
+builder.Services.AddKubernetesOperator()
+    .AddControllerWithLabelSelector<
+        ManagedController, V1DemoEntity, ManagedLabelSelector>()
+    .AddControllerWithLabelSelector<
+        ConfigController, V1DemoEntity, ConfigLabelSelector>();
+```
+
+- **One at a time.** The controllers never reconcile the same resource at the same time, and they share one
+  parallelism budget per entity type. Finalizers run once per resource, not once per controller.
+- **Requeues.** `EntityQueue<TEntity>` requeues into the pipeline of the current reconciliation. Call it from the
+  controller or a scoped service; from a singleton it throws, because the target controller is ambiguous.
+- **Registration.** Registering the same controller with the same selector twice throws at startup.
+
+:::warning[Not with custom strategies]
+With [`QueueStrategy.Custom`](../configuration/reconciliation/queue-strategy#custom) or
+[`LeaderElectionType.Custom`](../configuration/lifecycle/leader-election), all pipelines share one queue and one
+reconciler, so only one controller per entity type is allowed; a second one throws an `InvalidOperationException`.
 :::
 
-## Common Pitfalls
+## Common pitfalls
 
-1. **Infinite Loops**: Avoid creating reconciliation loops that trigger themselves
-2. **Missing Error Handling**: Always handle potential errors
-3. **Resource Leaks**: Ensure proper cleanup of resources
-4. **Missing RBAC Configuration**: Configure appropriate permissions
-5. **Status Updates**: Remember that status updates don't trigger reconciliation
+- **Reconciliation triggers itself.** Changing the `spec` of your own entity starts the next reconciliation, and
+  with `ByResourceVersion` so does every label, annotation or status write. Write only the status, and only when it
+  changed.
+- **`409 Conflict`.** An update with an outdated `resourceVersion` fails; see
+  [HTTP 409 Conflict](../help/troubleshooting#http-409-conflict-on-updates).
+- **`403 Forbidden`.** The controller lacks an `[EntityRbac]` for a resource it reads or writes; see
+  [403 Forbidden](../help/troubleshooting#403-forbidden--rbac-errors).
+
+## Next steps
+
+<NextSteps
+  items={[
+    { title: "Finalizers", href: "/docs/operator/building-blocks/finalizer", description: "Clean up outside the cluster before a resource is deleted." },
+    { title: "Reconcile Strategy", href: "/docs/operator/configuration/reconciliation/reconcile-strategy", description: "React to label, annotation and status changes too." },
+    { title: "Parallel Reconciliation", href: "/docs/operator/configuration/reconciliation/parallel-reconciliation", description: "Tune concurrency, conflicts and error retries." },
+    { title: "Unit tests", href: "/docs/operator/testing/unit-tests", description: "Test your controller without a cluster." },
+  ]}
+/>

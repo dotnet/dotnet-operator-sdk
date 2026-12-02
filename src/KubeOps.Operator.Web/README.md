@@ -260,7 +260,7 @@ With the KubeOps.Cli package, you can generate the required resources or let the
 
 ## Webhook Development
 
-During development, the operator runs on your machine and the Kubernetes API server must reach its webhooks via HTTPS. The Operator Web package registers your webhooks in the cluster on startup and points them to your machine, either directly with a generated certificate or through a tunnel. See [Local Development Considerations](https://dotnet.github.io/dotnet-operator-sdk/docs/operator/building-blocks/webhooks#local-development-considerations) for when to use which option, tunnel setup and security notes.
+During development, the operator runs on your machine and the Kubernetes API server must reach its webhooks via HTTPS. The Operator Web package registers your webhooks in the cluster on startup and points them to your machine, either directly with a generated certificate or through a tunnel. See [Local Development](https://dotnet.github.io/dotnet-operator-sdk/docs/operator/getting-started/local-development#webhooks) for when to use which option, tunnel setup and security notes.
 
 ### Certificate provider
 

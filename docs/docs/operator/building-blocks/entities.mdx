@@ -1,20 +1,32 @@
 ---
 title: Custom Entities
-description: Creating Custom Entities
+description: Define custom resources as C# classes and shape their CRD with attributes
 sidebar_position: 1
 ---
 
 # Custom Entities
 
-Custom Entities in KubeOps represent [Custom Resource Definitions (CRDs)](https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/) in Kubernetes. They allow you to extend the Kubernetes API with your own resource types.
+<Lead>
+An entity is a C# class that KubeOps turns into a
+[Custom Resource Definition (CRD)](https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/).
+Its `spec` holds what the user wants, its `status` what your controller observed.
+</Lead>
 
-## Creating a Custom Entity
+<AtAGlance>
+  <Fact label="You write">A `partial` class deriving from `CustomKubernetesEntity`</Fact>
+  <Fact label="You get">A CRD manifest, generated on build or by the `kubeops` CLI</Fact>
+  <Fact label="You shape">The schema with attributes: validation, defaults, printer columns</Fact>
+  <Fact label="Avoid">`[UniqueItems]` and self-referencing types; both fail the generation</Fact>
+</AtAGlance>
 
-To create a custom entity, create a class that inherits from one of the base entity classes and decorate it with the `[KubernetesEntity]` attribute:
+## Define an entity
 
-```csharp
-[KubernetesEntity(Group = "demo.kubeops.dev", ApiVersion = "v1", Kind = "DemoEntity")]
-public class V1DemoEntity : CustomKubernetesEntity<V1DemoEntity.V1DemoEntitySpec, V1DemoEntity.V1DemoEntityStatus>
+```csharp title="V1DemoEntity.cs"
+[KubernetesEntity(
+    Group = "demo.kubeops.dev", ApiVersion = "v1", Kind = "DemoEntity")]
+// highlight-next-line
+public partial class V1DemoEntity : CustomKubernetesEntity<
+    V1DemoEntity.V1DemoEntitySpec, V1DemoEntity.V1DemoEntityStatus>
 {
     public class V1DemoEntitySpec
     {
@@ -28,185 +40,176 @@ public class V1DemoEntity : CustomKubernetesEntity<V1DemoEntity.V1DemoEntitySpec
 }
 ```
 
-## Entity Types
+| Base class | Use it for |
+| --- | --- |
+| `CustomKubernetesEntity` | Metadata only |
+| `CustomKubernetesEntity<TSpec>` | A desired state in `spec` |
+| `CustomKubernetesEntity<TSpec, TStatus>` | `spec` plus an observed state in `status`; the CRD gets the status subresource |
 
-KubeOps provides three base classes for creating custom entities:
+Declare the class `partial`: the source generator then adds a constructor that sets `ApiVersion` and `Kind`. For a
+class that is not `partial` or has its own parameterless constructor, call the generated
+`new V1DemoEntity().Initialize()` instead. Entities are namespaced by default; add
+`[EntityScope(EntityScope.Cluster)]` for a cluster-scoped resource.
 
-1. `CustomKubernetesEntity`: Base class with only metadata
-2. `CustomKubernetesEntity<TSpec>`: Entity with specification
-3. `CustomKubernetesEntity<TSpec, TStatus>`: Entity with specification and status
+## How an entity becomes a CRD
 
-### Entity Scope
+```mermaid
+flowchart TB
+    E[Your entity class<br/>V1DemoEntity]
+    T[Transpiler]
+    M[CRD manifest<br/>in config/]
+    K[Kubernetes API Server]
 
-Entities can be either namespaced or cluster-wide. Use the `[EntityScope]` attribute to specify the scope:
-
-```csharp
-[KubernetesEntity(Group = "demo.kubeops.dev", ApiVersion = "v1", Kind = "DemoEntity")]
-[EntityScope(EntityScope.Namespaced)] // or EntityScope.Cluster
-public class V1DemoEntity : CustomKubernetesEntity<V1DemoEntity.V1DemoEntitySpec>
-{
-    public class V1DemoEntitySpec
-    {
-        public string Username { get; set; } = string.Empty;
-    }
-}
+    E -->|Release build or<br/>kubeops generate operator| T
+    T -->|writes| M
+    M -->|kubectl apply -k| K
+    E -.->|kubeops install or<br/>AddCrdInstaller, development| K
 ```
 
-## Spec and Status
+<Steps>
 
-### Spec
+1. **Your entity class** defines group, version and kind, and with its properties and attributes the schema of
+   `spec` and `status`.
+2. **The transpiler** reads the compiled assembly and builds the CRD. It runs after a Release build and in
+   `kubeops generate operator`; see [Build Customization](../build-and-deploy/build-customization) to change when.
+3. **The CRD manifest** lands in the `config` directory of your project, together with RBAC, deployment and
+   kustomization files.
+4. **The cluster** gets the CRD with `kubectl apply -k` in production. During development, `kubeops install`
+   ([CLI](../build-and-deploy/cli#installing-crds)) or the [CRD Installer](../configuration/lifecycle/crd-installer)
+   install it directly.
 
-The `Spec` property contains the desired state of your resource. It's defined as a nested class within your entity:
+</Steps>
 
-```csharp
-public class V1DemoEntitySpec
-{
-    [Required]
-    public string Username { get; set; } = string.Empty;
+Write the status with `client.UpdateStatusAsync(entity)`: with the status subresource, a normal update ignores
+`status`. Common CLR types map to OpenAPI types; a `Guid` becomes a string with format `uuid`, a `DateTime` or
+`DateTimeOffset` one with format `date-time`.
 
-    [Description("The number of replicas to run")]
-    public int Replicas { get; set; } = 1;
-}
-```
+## Versions
 
-Because `Username` is a direct `[Required]` property of `EntitySpec`, the Transpiler automatically adds `spec` to the top-level `required` array in the generated CRD. This means Kubernetes will reject any resource where `spec:` is omitted or null — not just resources where `username` is missing inside spec.
+Several classes with the same group and kind but different `ApiVersion` form one CRD with several versions.
+Kubernetes stores every resource in one of them:
 
-### Status
+- **Storage version.** Mark it with `[StorageVersion]`. Without the attribute, the highest version (`v2` over
+  `v1beta1`) is stored; two marked versions fail the generation.
+- **Conversion.** The other versions need a [conversion webhook](./webhooks#conversion-webhooks).
 
-The `Status` property (optional) contains the current state of your resource:
+## Required fields
 
-```csharp
-public class V1DemoEntityStatus
-{
-    public string CurrentState { get; set; } = string.Empty;
-    public DateTime LastUpdated { get; set; }
-}
-```
-
-The CRD transpiler maps common CLR scalar types to OpenAPI schema types. For example, `Guid` is emitted as
-`type: string` with `format: uuid`, and `DateTime` / `DateTimeOffset` are emitted as `type: string` with
-`format: date-time`.
-
-## Entity Attributes
-
-KubeOps provides various attributes to customize and validate your entities:
-
-### Entity Definition Attributes
-
-- `[KubernetesEntity]`: Defines the basic entity information (Group, Version, Kind)
-- `[EntityScope]`: Specifies if the entity is namespaced or cluster-wide
-- `[StorageVersion]`: Marks an entity as the storage version for version conversion
-- `[KubernetesEntityShortNames]`: Defines short names for the CRD (e.g., "deploy" for "deployment")
-
-### Validation Attributes
-
-- `[Required]`: Marks a property as required. When applied to a property inside `EntitySpec`, that field becomes required within the spec schema. Additionally:
-  - **Auto-inference**: if any **direct** property of `EntitySpec` is marked `[Required]`, the Transpiler automatically marks `spec` itself as required at the top-level CRD schema. A `[Required]` property that is nested under an optional parent does **not** trigger this — Kubernetes only validates `required` constraints when the parent object is present, so each level of the hierarchy must be annotated explicitly.
-  - **Explicit class-level**: apply `[Required]` directly to the `EntitySpec` class to mark `spec` as required at the top level even when no sub-property carries `[Required]`.
+`[Required]` on a property makes it required in its object. It also makes `spec` itself required when it sits on a
+**direct** property of the spec class; Kubernetes then rejects a resource without `spec`. Nested objects are not
+affected: annotate each level that must be present.
 
 ```csharp
-// Auto-inference: spec is required because Username is a direct required property
+// spec is required, because Username is a direct required property
 public class EntitySpec
 {
     [Required]
     public string Username { get; set; } = null!;
 }
 
-// Explicit class-level: spec is required regardless of sub-properties
+// spec is required, even without required properties
 [Required]
 public class EntitySpec
 {
     public string Username { get; set; } = string.Empty;
 }
 
-// Does NOT make spec required — [Required] is on the 2nd level under an optional parent:
+// spec stays optional: Name is only checked when Nested is present
 public class EntitySpec
 {
-    public NestedSpec Nested { get; set; } = new();  // optional
+    public NestedSpec Nested { get; set; } = new();
 
     public class NestedSpec
     {
-        [Required]           // only validated when Nested is present; spec stays optional
+        [Required]
         public string Name { get; set; } = null!;
     }
 }
 ```
 
-- `[Pattern]`: Defines a regex pattern for string validation
-- `[Length]`: Specifies minimum and maximum length for strings or arrays
-- `[RangeMinimum]` and `[RangeMaximum]`: Defines numeric value ranges
-- `[MultipleOf]`: Specifies that a number must be a multiple of a given value
-- `[Items]`: Defines minimum and maximum items for arrays
-- `[UniqueItems]`: **Rejected by the transpiler.** Kubernetes CRD schemas do not allow `uniqueItems: true`, so applying this attribute now fails transpilation. Use `[XListType(XListType.Set)]` for Kubernetes set semantics instead
-- `[PropertyLimits]`: Specifies minimum and maximum number of properties for an object
-- `[ValidationRule]`: Defines custom validation rules using CEL expressions. Can be applied to properties and to class types — in both cases it emits `x-kubernetes-validations` on the corresponding schema node. When applied to both a class and a property of that type, the rules are merged (class rules first, then property rules). Class-level rules are also collected across the **class inheritance chain**: a rule placed on a base class is inherited by every derived entity or nested type, and all rules found along the chain are merged onto the schema node
-- `[EnumValues]`: Overrides the allowed string, integer, or floating-point values emitted as the OpenAPI `enum`.
-  Values must be non-empty, unique, and compatible with the generated string, integer, number, or
-  `IntOrString` schema
+## Attributes
 
-### Documentation Attributes
+### Entity
 
-- `[Description]`: Adds a description to a property or entity
-- `[Title]`: Adds a title to a property or entity
-- `[ExternalDocs]`: Links to external documentation
-- `[DefaultValue]`: Adds an OpenAPI default value to a property or class. Set `Json = true` on a string argument to
-  represent structured values such as objects or arrays instead of a literal string. A class-level default applies
-  wherever that type is used in the schema, including the `spec` or `status` subresource. Class-level defaults are
-  inherited
-- `[Example]`: Adds an OpenAPI example. Set `Json = true` for structured JSON examples
-- `[Format]`: Overrides the inferred OpenAPI format, for example `[Format("uri")]` or `[Format("email")]`.
-  Use `[Format(null)]` to suppress an inferred format such as `int32`; empty or whitespace-only formats are rejected
+| Attribute | Effect |
+| --- | --- |
+| `[KubernetesEntity]` | Group, version and kind of the CRD |
+| `[EntityScope]` | `Namespaced` (default) or `Cluster` |
+| `[KubernetesEntityShortNames]` | Short names for `kubectl`, e.g. `demo` |
+| `[StorageVersion]` | The stored version, see [Versions](#versions) |
+| `[ScaleSubresource]` | Adds the scale subresource, see [Scale subresource](#scale-subresource) |
 
-### Display Attributes
+### Validation
 
-- `[AdditionalPrinterColumn]`: Adds a column to `kubectl get` output
-- `[GenericAdditionalPrinterColumn]`: Adds a custom column to `kubectl get` output
+| Attribute | Effect |
+| --- | --- |
+| `[Required]` | Required property; see [Required fields](#required-fields) |
+| `[Pattern]` | Regex for strings |
+| `[Length]` | Minimum and maximum length of a string; use `[Items]` for arrays |
+| `[Items]` | Minimum and maximum number of array items |
+| `[PropertyLimits]` | Minimum and maximum number of object properties |
+| `[RangeMinimum]`, `[RangeMaximum]` | Numeric bounds, optionally exclusive |
+| `[MultipleOf]` | Number must be a multiple of the value |
+| `[EnumValues]` | Allowed values for strings, numbers and `IntOrString`; not empty, unique, matching the type |
+| `[ValidationRule]` | [CEL rule](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/#validation-rules) (`x-kubernetes-validations`); class rules come before property rules |
+| `[XListType]` | List semantics: `Atomic`, `Set` or `Map` (`x-kubernetes-list-type`) |
+| `[XListMapKeys]` | Keys of a `Map` list, e.g. `[XListMapKeys("name", "port")]` |
+| `[XMapType]` | Object semantics: `Granular` or `Atomic` (`x-kubernetes-map-type`) |
 
-### Special Attributes
+`[UniqueItems]` fails the generation, because CRDs do not allow `uniqueItems`. Use `[XListType(XListType.Set)]`.
 
-- `[Ignore]`: Excludes a property or entity from CRD generation
-- `[PreserveUnknownFields]`: Allows unknown fields on the annotated object (`x-kubernetes-preserve-unknown-fields: true`). The known fields are still transpiled and validated, so you keep a structural schema for what you model while permitting extra fields. Works the same whether placed on a property or on a class/type: if the type cannot be represented (it contains a circular reference or an otherwise non-transpilable member), it gracefully falls back to an opaque `type: object` with `x-kubernetes-preserve-unknown-fields: true` instead of failing — making this the recommended way to model complex, externally generated, or self-referencing types.
-- `[EmbeddedResource]`: Marks a property as an embedded Kubernetes resource. The property type is never traversed; the schema is always an opaque embedded `type: object`.
-- `[XListType]`: Annotates an array to describe its topology (`XListType.Atomic`, `XListType.Set`, or `XListType.Map`). Maps to `x-kubernetes-list-type`.
-- `[XMapType]`: Annotates an object to describe its topology (`XMapType.Granular` or `XMapType.Atomic`). Maps to `x-kubernetes-map-type`.
-- `[XListMapKeys]`: Specifies the keys used as the index for a list with `XListType.Map` (e.g., `[XListMapKeys("name", "port")]`). Maps to `x-kubernetes-list-map-keys`.
+### Documentation and defaults
 
-:::note
-The CRD transpiler maps property types recursively. A **circular type reference** that is not opted out via `[PreserveUnknownFields]` or `[Ignore]` cannot be represented as a finite OpenAPI schema and raises a descriptive `TranspilationFailedException` during generation. Annotate the offending property or type with `[PreserveUnknownFields]` or `[Ignore]`, or restructure the type to remove the cycle.
+| Attribute | Effect |
+| --- | --- |
+| `[Description]`, `[Title]` | Text for a property or class |
+| `[ExternalDocs]` | Link to external documentation |
+| `[DefaultValue]` | OpenAPI default; `Json = true` for objects and arrays. On a class, it applies wherever the type is used, also to `spec` and `status` |
+| `[Example]` | OpenAPI example; `Json = true` for JSON values |
+| `[Format]` | Overrides the inferred format, e.g. `[Format("uri")]`; `[Format(null)]` removes it; an empty value fails |
 
-This includes cycles that run through a collection or dictionary type itself, such as `class Tree : List<Tree>` or `class Config : Dictionary<string, Config>`.
+### Printer columns
 
-A **recursively constructed generic** — for example `class Node<T> { public Node<Node<T>> Child { get; set; } }` — produces an endless chain of distinct types rather than a cycle, so it cannot be detected by name. The transpiler caps the nesting depth of a single path through the type graph at 100 and raises a `TranspilationFailedException` beyond that. Legitimately nested generics such as `List<List<string>>` are unaffected.
-:::
+| Attribute | Effect |
+| --- | --- |
+| `[AdditionalPrinterColumn]` | Shows the property as a column in `kubectl get` |
+| `[GenericAdditionalPrinterColumn]` | Adds a column for any JSON path, on the entity class |
 
-:::note
-Properties annotated with `[Ignore]` are skipped for printer columns as well. An `[AdditionalPrinterColumn]` below an ignored property would reference a JSON path that does not exist in the generated schema, so no column is emitted for it.
-:::
+### Schema control
 
-## Example with Multiple Attributes
+| Attribute | Effect |
+| --- | --- |
+| `[Ignore]` | Leaves out a property or entity, including its printer columns |
+| `[PreserveUnknownFields]` | Keeps the property as an open object; the modelled fields are still validated |
+| `[EmbeddedResource]` | Opaque embedded Kubernetes object; the type is not mapped |
 
-```csharp
-[KubernetesEntity(Group = "demo.kubeops.dev", ApiVersion = "v1", Kind = "DemoEntity")]
-[EntityScope(EntityScope.Namespaced)]
+Use `[PreserveUnknownFields]` for types the transpiler cannot map, such as types from other libraries or types that
+refer to themselves (`class Tree : List<Tree>`, `class Config : Dictionary<string, Config>`). Without it, they fail
+the generation with a `TranspilationFailedException`; so do generic types nested deeper than 100 levels.
+
+## Example
+
+```csharp title="V1DemoEntity.cs"
+[KubernetesEntity(
+    Group = "demo.kubeops.dev", ApiVersion = "v1", Kind = "DemoEntity")]
 [KubernetesEntityShortNames("demo")]
-[Description("A demo entity for testing purposes")]
-public class V1DemoEntity : CustomKubernetesEntity<V1DemoEntity.V1DemoEntitySpec, V1DemoEntity.V1DemoEntityStatus>
+[Description("A demo entity")]
+public partial class V1DemoEntity : CustomKubernetesEntity<
+    V1DemoEntity.V1DemoEntitySpec, V1DemoEntity.V1DemoEntityStatus>
 {
     public class V1DemoEntitySpec
     {
         [Required]
-        [Description("The username for the demo entity")]
         [Length(3, 50)]
+        [Description("The user the operator creates")]
         public string Username { get; set; } = string.Empty;
 
-        [Description("Number of replicas to run")]
         [DefaultValue(1)]
         [RangeMinimum(1)]
         [RangeMaximum(10)]
         public int Replicas { get; set; } = 1;
 
         [Pattern(@"^[a-z0-9-]+$")]
-        [Description("The namespace where resources should be created")]
         public string? TargetNamespace { get; set; }
 
         [Format("uri")]
@@ -214,89 +217,39 @@ public class V1DemoEntity : CustomKubernetesEntity<V1DemoEntity.V1DemoEntitySpec
         public string? CallbackUrl { get; set; }
 
         [DefaultValue("{}", Json = true)]
-        public Dictionary<string, object> Labels { get; set; } = [];
+        public Dictionary<string, string> Labels { get; set; } = [];
     }
 
     [DefaultValue("{}", Json = true)]
     public class V1DemoEntityStatus
     {
-        [DefaultValue(0)]
-        [Description("Last reconciled resource generation")]
-        public long ObservedGeneration { get; set; }
-
-        [Description("Current state of the entity")]
+        [AdditionalPrinterColumn]
         public string CurrentState { get; set; } = string.Empty;
 
-        [Description("Last time the entity was updated")]
         public DateTime LastUpdated { get; set; }
     }
 }
 ```
 
-## Attribute Inheritance
+## Scale subresource
 
-CRD-shaping attributes are collected across the **class inheritance chain**. An attribute placed on a base class is picked up by every derived entity, so shared CRD configuration can live on a common base type.
+`[ScaleSubresource]` lets a
+[HorizontalPodAutoscaler](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) and
+`kubectl scale` change your resource. It takes JSON paths into the resource:
 
-You can also create **reusable, named attributes** by subclassing an existing attribute and forwarding the values to its base constructor:
+| Parameter | Required | Example |
+| --- | --- | --- |
+| `specReplicasPath` | Yes | `.spec.replicas` |
+| `statusReplicasPath` | Yes | `.status.replicas` |
+| `labelSelectorPath` | No, but needed by an HPA | `.status.selector` |
 
-```csharp
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
-public sealed class ReadyPrinterColumnAttribute : GenericAdditionalPrinterColumnAttribute
-{
-    public ReadyPrinterColumnAttribute()
-        : base(".status.conditions[?(@.type==\"Ready\")].status", "Ready", "string") { }
-}
-
-[KubernetesEntity(Group = "demo.kubeops.dev", ApiVersion = "v1", Kind = "DemoEntity")]
-[ReadyPrinterColumn]
-public class V1DemoEntity : CustomKubernetesEntity { }
-```
-
-## Scale Subresource
-
-The `[ScaleSubresource]` attribute enables the Kubernetes [scale subresource](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/#scale-subresource) on a CRD. This allows [HorizontalPodAutoscalers (HPAs)](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) to manage the replica count of your custom resource.
-
-The attribute accepts two required parameters and one optional parameter — all JSON paths into the resource object:
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `specReplicasPath` | Yes | JSON path to desired replicas in spec, e.g. `.spec.replicas` |
-| `statusReplicasPath` | Yes | JSON path to observed replicas in status, e.g. `.status.replicas` |
-| `labelSelectorPath` | No | JSON path to the serialized label selector, e.g. `.status.selector` |
-
-### Example — scale without status subresource
-
-When the entity has no `Status` property only the `scale` subresource is emitted. The `status` subresource is **not** added automatically.
-
-```csharp
-[KubernetesEntity(Group = "demo.kubeops.dev", ApiVersion = "v1", Kind = "DemoEntity")]
-[ScaleSubresource(".spec.replicas", ".status.replicas")]
-public class V1DemoEntity : CustomKubernetesEntity<V1DemoEntity.V1DemoEntitySpec>
-{
-    public class V1DemoEntitySpec
-    {
-        public int Replicas { get; set; } = 1;
-    }
-}
-```
-
-Generated CRD:
-
-```yaml
-subresources:
-  scale:
-    specReplicasPath: .spec.replicas
-    statusReplicasPath: .status.replicas
-```
-
-### Example — scale and status subresources together
-
-When the entity inherits from `CustomKubernetesEntity<TSpec, TStatus>`, both `status` and `scale` subresources are emitted. `labelSelectorPath` is optional and maps the serialized label selector that HPAs use for targeted scaling.
-
-```csharp
-[KubernetesEntity(Group = "demo.kubeops.dev", ApiVersion = "v1", Kind = "DemoEntity")]
+```csharp title="V1DemoEntity.cs"
+[KubernetesEntity(
+    Group = "demo.kubeops.dev", ApiVersion = "v1", Kind = "DemoEntity")]
+// highlight-next-line
 [ScaleSubresource(".spec.replicas", ".status.replicas", ".status.selector")]
-public class V1DemoEntity : CustomKubernetesEntity<V1DemoEntity.V1DemoEntitySpec, V1DemoEntity.V1DemoEntityStatus>
+public partial class V1DemoEntity : CustomKubernetesEntity<
+    V1DemoEntity.V1DemoEntitySpec, V1DemoEntity.V1DemoEntityStatus>
 {
     public class V1DemoEntitySpec
     {
@@ -306,12 +259,13 @@ public class V1DemoEntity : CustomKubernetesEntity<V1DemoEntity.V1DemoEntitySpec
     public class V1DemoEntityStatus
     {
         public int Replicas { get; set; }
-        public required string Selector { get; init; }
+
+        public string Selector { get; set; } = string.Empty;
     }
 }
 ```
 
-Generated CRD:
+The generated CRD gets both subresources:
 
 ```yaml
 subresources:
@@ -322,6 +276,52 @@ subresources:
     labelSelectorPath: .status.selector
 ```
 
-:::note
-`[ScaleSubresource]` and the status subresource are controlled independently. A `Status` property activates `status: {}` regardless of `[ScaleSubresource]`, and `[ScaleSubresource]` adds `scale:` regardless of whether a `Status` property exists.
-:::
+The two are independent: an entity without a status class gets only `scale`.
+
+## Reuse attributes
+
+Only these attributes are read from base classes, so they can live on a shared base type: `[ValidationRule]` (rules
+along the chain are merged), `[GenericAdditionalPrinterColumn]` and attributes derived from it, and
+`[DefaultValue]` on a class. All other attributes, e.g. `[KubernetesEntity]`, `[EntityScope]`,
+`[KubernetesEntityShortNames]`, `[ScaleSubresource]` and `[Description]`, must be on the entity class itself.
+
+For a named, reusable printer column, derive from `GenericAdditionalPrinterColumnAttribute`:
+
+```csharp
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+public sealed class ReadyPrinterColumnAttribute
+    : GenericAdditionalPrinterColumnAttribute
+{
+    public ReadyPrinterColumnAttribute()
+        : base(
+            ".status.conditions[?(@.type==\"Ready\")].status",
+            "Ready",
+            "string")
+    {
+    }
+}
+
+[KubernetesEntity(
+    Group = "demo.kubeops.dev", ApiVersion = "v1", Kind = "DemoEntity")]
+[ReadyPrinterColumn]
+public partial class V1DemoEntity : CustomKubernetesEntity { }
+```
+
+## Common pitfalls
+
+- **An attribute on a base class has no effect.** Only the attributes listed in [Reuse attributes](#reuse-attributes)
+  are inherited; put the others on the entity class.
+- **The generation fails.** `[UniqueItems]`, self-referencing or unmappable types without `[PreserveUnknownFields]`,
+  or two versions marked `[StorageVersion]`.
+- **`status` is not saved.** Use `UpdateStatusAsync`; a normal update ignores `status` with the status subresource.
+
+## Next steps
+
+<NextSteps
+  items={[
+    { title: "Controllers", href: "/docs/operator/building-blocks/controllers", description: "Reconcile your entities to the state their spec describes." },
+    { title: "Webhooks", href: "/docs/operator/building-blocks/webhooks", description: "Validate, default and convert entities in the API server." },
+    { title: "Build Customization", href: "/docs/operator/build-and-deploy/build-customization", description: "Control when and where the CRDs are generated." },
+    { title: "CRD Installer", href: "/docs/operator/configuration/lifecycle/crd-installer", description: "Install the CRDs from the operator during development." },
+  ]}
+/>
