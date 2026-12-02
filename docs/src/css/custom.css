@@ -37,3 +37,25 @@
   font-size: 0.85em;
   vertical-align: baseline;
 }
+
+/* Article headings one step smaller than the theme (title 3rem, h2 2rem, h3 1.5rem); phones keep the theme's
+   sizes. The title selector also covers generated category pages, which style their title separately. */
+@media (min-width: 577px) {
+  .plugin-docs header > h1:first-child {
+    --ifm-h1-font-size: 2.25rem;
+  }
+
+  .markdown > h2 {
+    --ifm-h2-font-size: 1.6rem;
+  }
+
+  .markdown > h3 {
+    --ifm-h3-font-size: 1.3rem;
+  }
+}
+
+@media (max-width: 576px) {
+  .plugin-docs header > h1:first-child {
+    --ifm-h1-font-size: 2rem;
+  }
+}
