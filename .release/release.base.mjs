@@ -1,5 +1,9 @@
 const isStableRelease = process.env.SEMANTIC_RELEASE_STABLE === "true";
-const migrationGuideUrl = "https://dotnet.github.io/dotnet-operator-sdk/docs/operator/help/migration";
+// The migration guide has one page per major version; the PR check requires the page of the next one.
+export const migrationGuide = {
+  page: (major) => `docs/docs/operator/help/migration/v${major}.mdx`,
+  url: (major) => `https://dotnet.github.io/dotnet-operator-sdk/docs/operator/help/migration/v${major}`,
+};
 
 // Conventional Commits requires the BREAKING CHANGE footer in upper case, but the parser default ignores case,
 // so a description line starting with "Breaking change" would trigger a major release.
@@ -7,15 +11,14 @@ const parserOpts = {
   notesPattern: (keywords) => new RegExp(`^[\\s|*]*(${keywords})[:\\s]+(.*)`),
 };
 
-// Every release with breaking changes links the migration guide section of its major version.
+// Every release with breaking changes links the migration guide page of its major version.
 const linkMigrationGuide = (context) => {
   const breakingChanges = context.noteGroups?.find((group) => group.title === "BREAKING CHANGES");
   const major = Number.parseInt(context.version, 10);
 
   if (breakingChanges) {
-    const section = `upgrading-from-v${major - 1}-to-v${major}`;
     breakingChanges.notes.unshift({
-      text: `See the [migration guide](${migrationGuideUrl}#${section}) for upgrading from v${major - 1} to v${major}.`,
+      text: `See the [migration guide](${migrationGuide.url(major)}) for upgrading from v${major - 1} to v${major}.`,
     });
   }
 

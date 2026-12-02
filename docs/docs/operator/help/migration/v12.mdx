@@ -1,0 +1,27 @@
+---
+title: Upgrading from v11 to v12
+description: Breaking changes and required steps when upgrading KubeOps from v11 to v12
+sidebar_label: v11 → v12
+sidebar_position: -12
+---
+
+# Upgrading from v11 to v12
+
+One change. It affects code that calls the `EntityQueue<TEntity>` delegate, custom queue components and controllers
+that ignore their `CancellationToken`.
+
+## The queue stops on leadership loss
+
+<Affects package="KubeOps.Operator" impact="behaviour" />
+
+With `LeaderElectionType.Single`, losing leadership suspends the queue intake, cancels running reconciliations and
+clears pending entries. See
+[Behavior on Leadership Loss](../../configuration/lifecycle/leader-election.mdx#behavior-on-leadership-loss).
+
+**Migration:**
+
+| You use | What to do |
+| --- | --- |
+| The `EntityQueue<TEntity>` delegate | `await` it. It returns `Task<bool>`: `false` when the entry was dropped, e.g. while the intake is suspended |
+| An own `ITimedEntityQueue<TEntity>` | Return from `Enqueue` whether the entry was scheduled, and implement `ISuspendableEntityQueue` for `LeaderElectionType.Single`, see [Queue Strategy](../../configuration/reconciliation/queue-strategy.mdx) |
+| Controllers and finalizers | Honour the `CancellationToken`, because leadership loss cancels them |

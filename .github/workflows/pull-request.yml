@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       breaking: ${{ steps.check.outputs.breaking }}
+      migration-guide: ${{ steps.check.outputs.migration-guide }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,6 +44,8 @@ jobs:
       - name: Check Title and Release Type
         id: check
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -58,14 +61,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          GUIDE: ${{ needs.title.outputs.migration-guide }}
         run: |
-          guide='docs/docs/operator/help/migration.mdx'
-
           if gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --jq '.[].filename' \
-            | grep -qxF "$guide"; then
-            echo "Breaking change with an update of $guide."
+            | grep -qxF "$GUIDE"; then
+            echo "Breaking change with an update of $GUIDE."
             exit 0
           fi
 
-          echo "::error file=$guide::Breaking changes must be documented in $guide, in the section for the next major version (e.g. \"Upgrading from v13 to v14\")."
+          echo "::error file=$GUIDE::Breaking changes must be documented in $GUIDE. The first breaking change of a major version creates the page."
           exit 1

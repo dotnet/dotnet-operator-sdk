@@ -1,0 +1,133 @@
+---
+title: Upgrading from v12 to v13
+description: Breaking changes and required steps when upgrading KubeOps from v12 to v13
+sidebar_label: v12 → v13
+sidebar_position: -13
+---
+
+# Upgrading from v12 to v13
+
+v13 supports several controllers per entity type, each with its own watcher, queue and consumer. Most operators need
+no code changes: the pipeline changes only affect custom queue, watcher or reconciler components and code that
+resolves them from DI.
+
+## At a glance
+
+| Change | Package | You notice it as | Act if you … |
+| --- | --- | --- | --- |
+| [Field selectors in `List`](#list-and-listasync-take-a-field-selector) | `KubeOps.KubernetesClient` | <Impact kind="build" /> | pass the token positionally to `ListAsync` or the selectors as `labelSelectors:` |
+| [Components from class libraries](#registercomponents-includes-referenced-class-libraries) | `KubeOps.Generator` | <Impact kind="build" /> | use the generator in several projects of one solution |
+| [`IEntityQueueFactory` removed](#ientityqueuefactory-removed) | `KubeOps.Operator` | <Impact kind="build" /> | use `IEntityQueueFactory` or `EntityQueueFactory` |
+| [`EntityQueue` needs a scope](#entityqueuetentity-needs-a-reconciliation-scope) | `KubeOps.Operator` | <Impact kind="runtime" /> | resolve `EntityQueue<TEntity>` in a singleton |
+| [Pipeline services not in DI](#ireconcilertentity-and-itimedentityqueuetentity-not-in-di) | `KubeOps.Operator` | <Impact kind="runtime" /> | resolve `IReconciler<TEntity>` or `ITimedEntityQueue<TEntity>` from DI |
+| [New constructor parameters](#pipeline-types-take-new-constructor-parameters) | `KubeOps.Operator` | <Impact kind="build" /> | subclass or construct watchers, queue consumers or `Reconciler<TEntity>` |
+
+## `List` and `ListAsync` take a field selector
+
+<Affects package="KubeOps.KubernetesClient" impact="build" />
+
+`fieldSelector` follows `labelSelector`. The typed overloads take `params KubernetesSelector[] selectors` instead of
+`params LabelSelector[] labelSelectors`, so label and field selectors combine in one call.
+
+<Tabs groupId="migration-version">
+<TabItem value="old" label="v12">
+
+```csharp
+client.ListAsync<V1DemoEntity>(@namespace, labelSelector, cancellationToken);
+client.List<V1DemoEntity>(@namespace, labelSelectors: new EqualsLabelSelector("app", "demo"));
+```
+
+</TabItem>
+<TabItem value="new" label="v13" default>
+
+```csharp
+client.ListAsync<V1DemoEntity>(@namespace, labelSelector, cancellationToken: cancellationToken);
+client.List<V1DemoEntity>(@namespace, selectors: new EqualsLabelSelector("app", "demo"));
+```
+
+</TabItem>
+</Tabs>
+
+**Migration:** name the cancellation token after a positional label selector, and rename `labelSelectors:` to
+`selectors:`. Positional selectors compile unchanged. The string-based `Watch` also takes `fieldSelector` after
+`labelSelector`.
+
+## `RegisterComponents` includes referenced class libraries
+
+<Affects package="KubeOps.Generator" impact="build" />
+
+Controllers, finalizers and entities in referenced class libraries that use `KubeOps.Generator` are registered
+automatically.
+
+**Migration:** when several projects of one solution use the generator, set `KubeOpsGeneratorNamespace` in each of
+them. Otherwise the generated classes clash and the generator reports `KOG002`. A top-level `Program.cs` then needs a
+`using` for that namespace.
+
+```xml
+<PropertyGroup>
+  <KubeOpsGeneratorNamespace>$(RootNamespace)</KubeOpsGeneratorNamespace>
+</PropertyGroup>
+```
+
+<details>
+<summary>Changes to the generated classes</summary>
+
+- `ControllerRegistrations`, `FinalizerRegistrations`, `EntityDefinitions` and `EntityInitializer` are only generated
+  when the project contains matching components.
+- `EntityDefinitions` lists the entities of its own project; entities of referenced projects are in theirs.
+- `RegisterComponents` and `EntityInitializer.Initialize()` are `internal`. Code in another assembly that called them
+  references the generator itself instead.
+
+</details>
+
+## `IEntityQueueFactory` removed
+
+<Affects package="KubeOps.Operator" impact="build" />
+
+Requeues go through the `EntityQueue<TEntity>` delegate, which uses the queue of the pipeline that reconciles the
+entity.
+
+**Migration:** remove `IEntityQueueFactory` and `EntityQueueFactory`. To requeue from a controller, return
+[`ReconciliationResult<TEntity>.Success(entity, requeueAfter)`](../../building-blocks/controllers.mdx#requeuing-entities).
+
+## `EntityQueue<TEntity>` needs a reconciliation scope
+
+<Affects package="KubeOps.Operator" impact="runtime" />
+
+With several controllers for one entity type, resolving `EntityQueue<TEntity>` from a singleton throws an
+`InvalidOperationException`. One controller per entity type is not affected.
+
+**Migration:** resolve `EntityQueue<TEntity>` within a reconciliation, or from a scoped or transient service.
+
+## `IReconciler<TEntity>` and `ITimedEntityQueue<TEntity>` not in DI
+
+<Affects package="KubeOps.Operator" impact="runtime" />
+
+With the default in-memory queue, the pipeline owns both and they are no longer registered. With
+`QueueStrategy.Custom` or `LeaderElectionType.Custom`, `IReconciler<TEntity>` stays registered.
+
+**Migration:** do not resolve them from DI. For your own queue behaviour, use
+[`QueueStrategy.Custom`](../../configuration/reconciliation/queue-strategy.mdx).
+
+## Pipeline types take new constructor parameters
+
+<Affects package="KubeOps.Operator" impact="build" />
+
+**Migration:** pass the new parameters when you subclass or construct these types. They are registered per entity
+type, so constructor injection resolves them.
+
+| Type | New parameter | What to pass |
+| --- | --- | --- |
+| `ResourceWatcher<TEntity>`, `LeaderAwareResourceWatcher<TEntity>` | `cachePartition` (optional) | A distinct value per pipeline when several watchers run for one entity type |
+| `EntityQueueBackgroundService<TEntity>`, `LeaderAwareEntityQueueBackgroundService<TEntity>` | `IEntityReconcileCoordinator<TEntity>` | Forward it to the base constructor |
+| Watchers, queue consumers and their leader- and scope-aware variants | `IEntityLoggingScopeFactory<TEntity>` | Forward it; create enriched scopes with its `CreateFor(...)`, see [Logging](../../observability/logging.mdx#enriching-scopes-with-custom-fields). `EntityLoggingScope.CreateFor(...)` stays for scopes without enrichers |
+| `Reconciler<TEntity>` (internal) | `Type controllerType` | The concrete controller type |
+
+## New in v13
+
+| Feature | What you get | Docs |
+| --- | --- | --- |
+| Multiple controllers per entity | Several controllers for one entity type with different selectors. With `QueueStrategy.Custom` or `LeaderElectionType.Custom`, a second controller throws | [Multiple Controllers per Entity](../../building-blocks/controllers.mdx#multiple-controllers-per-entity) |
+| Scoped leader election | `LeaderElectionType.Scoped` splits the work across instances, e.g. by namespace | [Scoped Leader Election](../../configuration/lifecycle/leader-election.mdx#scoped-leader-election) |
+| Watch strategy | `WatchStrategy.SharedPerEntity` shares one watch per entity type; `IClientSideEntitySelector<TEntity>` controls the matching | [Watch Strategy](../../configuration/reconciliation/watch-strategy.mdx) |
+| Selector attributes | `[LabelSelector(...)]` or `[FieldSelector(...)]` on the controller. Both on one controller is the error `KOG001`; split it into two controllers | [Declaring Selectors](../../building-blocks/controllers.mdx#declaring-selectors-with-attributes) |
