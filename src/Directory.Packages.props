@@ -8,10 +8,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageVersion Include="Aspire.Hosting" Version="17.0.0" />
-        <PackageVersion Include="Aspire.Hosting.DevTunnels" Version="17.0.0" />
-        <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.0" />
-        <PackageVersion Include="Aspire.Hosting.Kubernetes" Version="17.0.0" />
+        <PackageVersion Include="Aspire.Hosting" Version="17.0.1" />
+        <PackageVersion Include="Aspire.Hosting.DevTunnels" Version="17.0.1" />
+        <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
+        <PackageVersion Include="Aspire.Hosting.Kubernetes" Version="17.0.1" />
         <PackageVersion Include="KubernetesClient" Version="21.0.41" />
         <PackageVersion Include="Microsoft.Build.Locator" Version="1.11.2" />
         <PackageVersion Include="Microsoft.CodeAnalysis" Version="5.12.0" />
