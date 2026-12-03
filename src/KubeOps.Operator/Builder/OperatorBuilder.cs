@@ -74,6 +74,8 @@ internal sealed class OperatorBuilder : IOperatorBuilder
         where TEntity : IKubernetesObject<V1ObjectMeta>
     {
         Services.TryAddKeyedTransient<IEntityFinalizer<TEntity>, TImplementation>(identifier);
+        Services.AddSingleton(new EntityFinalizerRegistration<TEntity>(identifier));
+
         Services.TryAddTransient<IEventFinalizerAttacherFactory, KubeOpsEventFinalizerAttacherFactory>();
         Services.TryAddTransient<EntityFinalizerAttacher<TImplementation, TEntity>>(services =>
             services.GetRequiredService<IEventFinalizerAttacherFactory>()

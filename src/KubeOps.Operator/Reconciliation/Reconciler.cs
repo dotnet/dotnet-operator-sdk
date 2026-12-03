@@ -10,6 +10,7 @@ using KubeOps.Abstractions.Reconciliation;
 using KubeOps.Abstractions.Reconciliation.Controller;
 using KubeOps.Abstractions.Reconciliation.Finalizer;
 using KubeOps.KubernetesClient;
+using KubeOps.Operator.Finalizer;
 using KubeOps.Operator.Logging;
 using KubeOps.Operator.Metrics;
 using KubeOps.Operator.Queue;
@@ -104,12 +105,12 @@ internal sealed class Reconciler<TEntity>(
 
         if (operatorSettings.AutoAttachFinalizers)
         {
-            var finalizers = scope.ServiceProvider.GetKeyedServices<IEntityFinalizer<TEntity>>(KeyedService.AnyKey);
+            var registrations = scope.ServiceProvider.GetServices<EntityFinalizerRegistration<TEntity>>();
 
             var anyFinalizerAdded = false;
-            foreach (var finalizer in finalizers)
+            foreach (var registration in registrations)
             {
-                anyFinalizerAdded = entity.AddFinalizer(finalizer.GetIdentifierName(entity)) || anyFinalizerAdded;
+                anyFinalizerAdded = entity.AddFinalizer(registration.Identifier) || anyFinalizerAdded;
             }
 
             if (anyFinalizerAdded)

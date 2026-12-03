@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 using KubeOps.Abstractions.Builder;
 using KubeOps.Abstractions.LeaderElection;
@@ -44,7 +45,7 @@ namespace KubeOps.Operator.Builder;
 /// <param name="settings">The operator settings.</param>
 /// <param name="cacheProvider">The FusionCache provider used to probe the watcher cache for tagging.</param>
 /// <param name="logger">The logger.</param>
-internal sealed class OperatorRegistrationValidator(
+internal sealed partial class OperatorRegistrationValidator(
     OperatorRegistrationRegistry registry,
     OperatorSettings settings,
     IFusionCacheProvider cacheProvider,
@@ -63,6 +64,8 @@ internal sealed class OperatorRegistrationValidator(
         foreach (var entityType in registry.ManagedEntities)
         {
             ValidateEntity(entityType, problems);
+            ValidateFinalizerIdentifiers(entityType, problems);
+            WarnAboutFinalizersWithSeveralIdentifiers(entityType);
         }
 
         ValidateCacheTagging(problems);
@@ -152,10 +155,20 @@ internal sealed class OperatorRegistrationValidator(
             return implementationType is not null && targetType.IsAssignableFrom(implementationType);
         });
 
-    private static bool HasKeyedFinalizer(IServiceCollection services, Type entityType)
+    // A Kubernetes qualified name, which the API server requires for finalizers: an optional DNS subdomain
+    // prefix with "/", then a name of at most 63 characters.
+    [GeneratedRegex(
+        @"^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?" +
+        @"[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$",
+        RegexOptions.None,
+        matchTimeoutMilliseconds: 1000)]
+    private static partial Regex FinalizerIdentifierPattern();
+
+    // The finalizers registered for the entity, keyed by their identifier.
+    private static IEnumerable<ServiceDescriptor> KeyedFinalizers(IServiceCollection services, Type entityType)
     {
         var finalizerType = typeof(IEntityFinalizer<>).MakeGenericType(entityType);
-        return services.Any(d => d.IsKeyedService && d.ServiceType == finalizerType);
+        return services.Where(d => d.IsKeyedService && d.ServiceType == finalizerType);
     }
 
     // The effective implementation type for a service (the last registration wins in DI). Handles closed
@@ -257,6 +270,55 @@ internal sealed class OperatorRegistrationValidator(
         }
     }
 
+    // With automatic attaching, a finalizer class registered under several identifiers (e.g. by
+    // RegisterComponents() and again by AddFinalizer) gets every identifier attached and runs once per
+    // identifier on deletion. That is valid, but rarely intended, so it is a warning and does not abort startup.
+    // Without automatic attaching, only the attacher of the first identifier is registered, so it runs once.
+    private void WarnAboutFinalizersWithSeveralIdentifiers(Type entityType)
+    {
+        if (!settings.AutoAttachFinalizers)
+        {
+            return;
+        }
+
+        var finalizersWithSeveralIdentifiers = KeyedFinalizers(registry.Services, entityType)
+            .Where(d => d.KeyedImplementationType is not null)
+            .GroupBy(d => d.KeyedImplementationType!)
+            .Where(g => g.Count() > 1);
+
+        foreach (var group in finalizersWithSeveralIdentifiers)
+        {
+            logger.LogWarning(
+                "Finalizer {Finalizer} for entity {Entity} is registered under several identifiers " +
+                "({Identifiers}) and runs once per identifier on deletion. Register it either with " +
+                "RegisterComponents() or with AddFinalizer(), not both.",
+                group.Key.Name,
+                entityType.Name,
+                string.Join(", ", group.Select(d => d.ServiceKey)));
+        }
+    }
+
+    // The reconciler attaches the identifiers as they are registered; one the API server rejects makes every
+    // update that attaches it fail.
+    private void ValidateFinalizerIdentifiers(Type entityType, List<string> problems)
+    {
+        var invalidIdentifiers = KeyedFinalizers(registry.Services, entityType)
+            .Select(d => d.ServiceKey)
+            .OfType<string>()
+            .Where(identifier => !FinalizerIdentifierPattern().IsMatch(identifier));
+
+        foreach (var identifier in invalidIdentifiers)
+        {
+            problems.Add(string.Format(
+                CultureInfo.InvariantCulture,
+                "Entity '{0}': the finalizer identifier '{1}' is not a valid Kubernetes finalizer name " +
+                "(an optional DNS subdomain prefix with '/', then at most 63 letters, digits, '-', '_' or '.'). " +
+                "Kubernetes rejects every update that attaches it.",
+                entityType.Name,
+                identifier));
+        }
+    }
+
     private void ValidateEntity(Type entityType, List<string> problems)
     {
         var services = registry.Services;
@@ -268,7 +330,7 @@ internal sealed class OperatorRegistrationValidator(
         var pipelineType = typeof(ControllerPipeline<>).MakeGenericType(entityType);
         if (!services.Any(d => !d.IsKeyedService && d.ServiceType == pipelineType))
         {
-            problems.Add(HasKeyedFinalizer(services, entityType)
+            problems.Add(KeyedFinalizers(services, entityType).Any()
                 ? string.Format(
                     CultureInfo.InvariantCulture,
                     "Entity '{0}': a finalizer is registered but no controller. Finalizers run as part of " +

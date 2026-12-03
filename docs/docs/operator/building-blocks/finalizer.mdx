@@ -41,6 +41,31 @@ public class DemoEntityFinalizer(ILogger<DemoEntityFinalizer> logger)
 `demo.kubeops.dev/demoentityfinalizer`, is in the generated constant
 `FinalizerRegistrations.DemoEntityFinalizerIdentifier`.
 
+To use an identifier of your own, register the finalizers yourself instead of with `RegisterComponents()`:
+`RegisterControllers()` adds the controllers, and `AddFinalizer` adds each finalizer, the others with their
+generated identifier.
+
+```csharp title="Program.cs"
+builder.Services
+    .AddKubernetesOperator()
+    .RegisterControllers()
+    // highlight-start
+    .AddFinalizer<DemoEntityFinalizer, V1DemoEntity>(
+        "demo.kubeops.dev/cleanup")
+    // highlight-end
+    .AddFinalizer<OtherFinalizer, V1DemoEntity>(
+        FinalizerRegistrations.OtherFinalizerIdentifier);
+```
+
+`RegisterComponents()` also registers the components of referenced projects that use KubeOps; register those
+yourself as well.
+
+:::warning[Register a finalizer only once]
+A finalizer registered with `RegisterComponents()` and again with `AddFinalizer` gets both identifiers, and it runs
+once per identifier on deletion. Use one of the two ways per finalizer;
+[registration validation](../configuration/lifecycle/registration-validation) warns about it at startup.
+:::
+
 ## How finalizers work
 
 Deleting a resource with finalizers does not remove it: Kubernetes sets `metadata.deletionTimestamp`, the resource
@@ -168,8 +193,8 @@ public class V1DemoEntityController(
   without `requeueAfter` was returned, which is not retried on its own. See
   [Entity is stuck in "Terminating"](../help/troubleshooting#entity-is-stuck-in-terminating).
 - **A finalizer identifier nobody handles.** If the first identifier in the list belongs to no registered finalizer,
-  for example after renaming the finalizer class, KubeOps only logs it and the resource stays. Remove the old
-  identifier from the resources.
+  for example after renaming the finalizer class or changing its identifier, KubeOps only logs it and the resource
+  stays. Remove the old identifier from the resources.
 
 :::warning[Removing finalizers by hand]
 Removing a finalizer with `kubectl edit` or `kubectl patch` releases the resource but skips your cleanup, which can
