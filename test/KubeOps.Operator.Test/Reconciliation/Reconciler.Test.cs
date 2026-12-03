@@ -13,6 +13,7 @@ using KubeOps.Abstractions.Reconciliation;
 using KubeOps.Abstractions.Reconciliation.Controller;
 using KubeOps.Abstractions.Reconciliation.Finalizer;
 using KubeOps.KubernetesClient;
+using KubeOps.Operator.Finalizer;
 using KubeOps.Operator.Metrics;
 using KubeOps.Operator.Queue;
 using KubeOps.Operator.Reconciliation;
@@ -311,7 +312,6 @@ public sealed class ReconcilerTest
         var entity = CreateTestEntity();
         var context = ReconciliationContext<V1ConfigMap>.CreateFor(entity, ReconciliationType.Modified, ReconciliationTriggerSource.ApiServer);
         var mockController = new Mock<IEntityController<V1ConfigMap>>();
-        var mockFinalizer = new Mock<IEntityFinalizer<V1ConfigMap>>();
 
         _mockClient
             .Setup(c => c.UpdateAsync(It.Is<V1ConfigMap>(
@@ -320,10 +320,8 @@ public sealed class ReconcilerTest
             .ReturnsAsync(entity);
 
         _mockServiceProvider
-            .Setup(p => p.GetRequiredKeyedService(
-                It.Is<Type>(t => t == typeof(IEnumerable<IEntityFinalizer<V1ConfigMap>>)),
-                It.Is<object?>(o => ReferenceEquals(o, KeyedService.AnyKey))))
-            .Returns(new List<IEntityFinalizer<V1ConfigMap>> { mockFinalizer.Object });
+            .Setup(p => p.GetService(typeof(IEnumerable<EntityFinalizerRegistration<V1ConfigMap>>)))
+            .Returns(() => new List<EntityFinalizerRegistration<V1ConfigMap>> { new("test-finalizer") });
 
         mockController
             .Setup(c => c.ReconcileAsync(It.IsAny<V1ConfigMap>(), It.IsAny<CancellationToken>()))
@@ -334,7 +332,7 @@ public sealed class ReconcilerTest
         await reconciler.Reconcile(context, TestContext.Current.CancellationToken);
 
         _mockClient.Verify(
-            c => c.UpdateAsync(It.Is<V1ConfigMap>(cm => cm.HasFinalizer("ientityfinalizer`1proxyfinalizer")),
+            c => c.UpdateAsync(It.Is<V1ConfigMap>(cm => cm.HasFinalizer("test-finalizer")),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -349,10 +347,8 @@ public sealed class ReconcilerTest
         var mockController = new Mock<IEntityController<V1ConfigMap>>();
 
         _mockServiceProvider
-            .Setup(p => p.GetRequiredKeyedService(
-                It.Is<Type>(t => t == typeof(IEnumerable<IEntityFinalizer<V1ConfigMap>>)),
-                It.Is<object?>(o => ReferenceEquals(o, KeyedService.AnyKey))))
-            .Returns(() => new List<IEntityFinalizer<V1ConfigMap>>());
+            .Setup(p => p.GetService(typeof(IEnumerable<EntityFinalizerRegistration<V1ConfigMap>>)))
+            .Returns(() => new List<EntityFinalizerRegistration<V1ConfigMap>>());
 
         mockController
             .Setup(c => c.ReconcileAsync(It.IsAny<V1ConfigMap>(), It.IsAny<CancellationToken>()))

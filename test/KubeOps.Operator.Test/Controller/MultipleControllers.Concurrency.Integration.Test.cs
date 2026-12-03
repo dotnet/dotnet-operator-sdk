@@ -26,8 +26,8 @@ namespace KubeOps.Operator.Test.Controller;
 [Trait(TestTrait.Feature, TestFeature.MultipleControllers)]
 public sealed class MultipleControllersFinalizerIntegrationTest : IntegrationTestBase
 {
-    // Must equal IEntityFinalizer.GetIdentifierName for TrackedFinalizer ("{group}/{typename}"), because
-    // auto-attach uses the derived name and finalizer removal resolves the keyed finalizer by it.
+    // The identifier TrackedFinalizer is registered with; auto-attach adds it to the entity and finalizer
+    // removal resolves the keyed finalizer by it.
     private const string FinalizerId = "operator.test/trackedfinalizer";
 
     private readonly InvocationCounter<V1OperatorIntegrationTestEntity> _mock = new();

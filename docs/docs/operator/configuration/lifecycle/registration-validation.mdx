@@ -30,7 +30,10 @@ and queue consumer are your responsibility — and a forgotten registration woul
 It also:
 
 - flags entities that have a finalizer but no controller, since finalizers run as part of reconciliation
-  and need a controller to execute; and
+  and need a controller to execute;
+- flags finalizer identifiers that Kubernetes rejects, since every update that attaches them fails;
+- logs a warning, without aborting startup, when a finalizer is registered under several identifiers (e.g. by
+  `RegisterComponents()` and again by `AddFinalizer`), because it then runs once per identifier on deletion; and
 - with `LeaderElectionType.Single`, requires leadership-loss protection to actually be wired up: the
   registered queue must implement `ISuspendableEntityQueue` (when its implementation type can be inspected)
   **and** the consumer must implement `ILeaderAwareEntityQueueConsumer<TEntity>` (i.e. actually drive the

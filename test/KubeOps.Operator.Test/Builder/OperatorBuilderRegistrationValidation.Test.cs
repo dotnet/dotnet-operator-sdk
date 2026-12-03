@@ -549,6 +549,110 @@ public sealed class OperatorBuilderRegistrationValidationTest
         await act.Should().NotThrowAsync();
     }
 
+    [Fact]
+    public async Task Should_Warn_When_A_Finalizer_Is_Registered_Under_Several_Identifiers()
+    {
+        // RegisterComponents() registers the generated identifier, AddFinalizer a second one.
+        var logger = new Mock<ILogger<OperatorRegistrationValidator>>();
+        var validator = CreateValidatorWithFinalizers(
+            logger.Object,
+            b => b
+                .AddFinalizer<TestFinalizer, V1OperatorIntegrationTestEntity>("operator.test/testfinalizer")
+                .AddFinalizer<TestFinalizer, V1OperatorIntegrationTestEntity>("operator.test/custom"));
+
+        await validator.StartingAsync(TestContext.Current.CancellationToken);
+
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, _) =>
+                    state != null &&
+                    state.ToString()!.Contains(nameof(TestFinalizer)) &&
+                    state.ToString()!.Contains("operator.test/testfinalizer") &&
+                    state.ToString()!.Contains("operator.test/custom")),
+                null,
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task Should_Not_Warn_When_Each_Finalizer_Has_One_Identifier()
+    {
+        var logger = new Mock<ILogger<OperatorRegistrationValidator>>();
+        var validator = CreateValidatorWithFinalizers(
+            logger.Object,
+            b => b
+                .AddFinalizer<TestFinalizer, V1OperatorIntegrationTestEntity>("first")
+                .AddFinalizer<OtherTestFinalizer, V1OperatorIntegrationTestEntity>("second"));
+
+        await validator.StartingAsync(TestContext.Current.CancellationToken);
+
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Should_Report_A_Finalizer_Identifier_Kubernetes_Rejects()
+    {
+        var validator = CreateValidatorWithFinalizers(
+            Mock.Of<ILogger<OperatorRegistrationValidator>>(),
+            b => b.AddFinalizer<TestFinalizer, V1OperatorIntegrationTestEntity>("operator.test/not valid"));
+
+        var act = async () => await validator.StartingAsync(TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<InvalidRegistrationException>())
+            .Which.Message.Should().Contain("operator.test/not valid");
+    }
+
+    [Fact]
+    public async Task Should_Not_Warn_About_Several_Identifiers_Without_Auto_Attach()
+    {
+        // Only the attacher of the first identifier is registered, so the finalizer runs once.
+        var logger = new Mock<ILogger<OperatorRegistrationValidator>>();
+        var validator = CreateValidatorWithFinalizers(
+            logger.Object,
+            b => b
+                .AddFinalizer<TestFinalizer, V1OperatorIntegrationTestEntity>("operator.test/testfinalizer")
+                .AddFinalizer<TestFinalizer, V1OperatorIntegrationTestEntity>("operator.test/custom"),
+            autoAttach: false);
+
+        await validator.StartingAsync(TestContext.Current.CancellationToken);
+
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Never);
+    }
+
+    private static OperatorRegistrationValidator CreateValidatorWithFinalizers(
+        ILogger<OperatorRegistrationValidator> logger,
+        Action<IOperatorBuilder> registerFinalizers,
+        bool autoAttach = true)
+    {
+        var settings = new OperatorSettingsBuilder
+        {
+            ValidateRegistrations = true,
+            AutoAttachFinalizers = autoAttach,
+        }.Build();
+        var services = new ServiceCollection();
+        var builder = new OperatorBuilder(services, settings);
+        builder.AddController<TestController, V1OperatorIntegrationTestEntity>();
+        registerFinalizers(builder);
+
+        return CreateValidator(services, settings, logger);
+    }
+
     private static OperatorRegistrationValidator CreateValidatorForSdkRegistrations(
         LeaderElectionType leaderElectionType, QueueStrategy queueStrategy)
         => CreateValidator(leaderElectionType, queueStrategy);
@@ -573,7 +677,10 @@ public sealed class OperatorBuilderRegistrationValidationTest
         return CreateValidator(services, settings);
     }
 
-    private static OperatorRegistrationValidator CreateValidator(IServiceCollection services, OperatorSettings settings)
+    private static OperatorRegistrationValidator CreateValidator(
+        IServiceCollection services,
+        OperatorSettings settings,
+        ILogger<OperatorRegistrationValidator>? logger = null)
     {
         var registry = (OperatorRegistrationRegistry)services
             .Single(d => d.ServiceType == typeof(OperatorRegistrationRegistry))
@@ -584,7 +691,7 @@ public sealed class OperatorBuilderRegistrationValidationTest
         var cacheProvider = services.BuildServiceProvider().GetRequiredService<IFusionCacheProvider>();
 
         return new OperatorRegistrationValidator(
-            registry, settings, cacheProvider, Mock.Of<ILogger<OperatorRegistrationValidator>>());
+            registry, settings, cacheProvider, logger ?? Mock.Of<ILogger<OperatorRegistrationValidator>>());
     }
 
     private sealed class TestController : IEntityController<V1OperatorIntegrationTestEntity>
@@ -599,6 +706,13 @@ public sealed class OperatorBuilderRegistrationValidationTest
     }
 
     private sealed class TestFinalizer : IEntityFinalizer<V1OperatorIntegrationTestEntity>
+    {
+        public Task<ReconciliationResult<V1OperatorIntegrationTestEntity>> FinalizeAsync(
+            V1OperatorIntegrationTestEntity entity, CancellationToken cancellationToken)
+            => Task.FromResult(ReconciliationResult<V1OperatorIntegrationTestEntity>.Success(entity));
+    }
+
+    private sealed class OtherTestFinalizer : IEntityFinalizer<V1OperatorIntegrationTestEntity>
     {
         public Task<ReconciliationResult<V1OperatorIntegrationTestEntity>> FinalizeAsync(
             V1OperatorIntegrationTestEntity entity, CancellationToken cancellationToken)
