@@ -18,9 +18,7 @@ public static class AnsiConsoleExtensions
     /// </summary>
     /// <param name="console">The ANSI console instance to configure.</param>
     /// <param name="parseResult">The parsed command-line arguments containing configuration options.</param>
-#pragma warning disable RCS1175
     public static void ApplyOptions(this IAnsiConsole console, ParseResult parseResult)
-#pragma warning restore RCS1175
     {
         var noAnsi = parseResult.GetValue(Options.NoAnsi);
 
@@ -29,7 +27,7 @@ public static class AnsiConsoleExtensions
             return;
         }
 
-        AnsiConsole.Console.Profile.Capabilities.ColorSystem = ColorSystem.NoColors;
-        AnsiConsole.Console.Profile.Capabilities.Ansi = false;
+        console.Profile.Capabilities.ColorSystem = ColorSystem.NoColors;
+        console.Profile.Capabilities.Ansi = false;
     }
 }
