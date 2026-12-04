@@ -67,6 +67,27 @@ public sealed class KubernetesClientCoreTypesTest : IDisposable
     }
 
     [Theory]
+    [InlineData("default")]
+    [InlineData(null)]
+    public async Task List_Sets_ApiVersion_And_Kind_Of_The_Items(string? @namespace)
+    {
+        // The API server sets apiVersion and kind of built-in types only on the list, not on its items.
+        _apiServer.Response = new
+        {
+            apiVersion = "v1",
+            kind = "ConfigMapList",
+            items = new[] { new { metadata = new { name = "first" } }, new { metadata = new { name = "second" } } },
+        };
+
+        var configMaps = await _client.ListAsync<V1ConfigMap>(
+            @namespace,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        configMaps.Select(c => c.Name()).Should().Equal("first", "second");
+        configMaps.Should().OnlyContain(c => c.ApiVersion == "v1" && c.Kind == "ConfigMap");
+    }
+
+    [Theory]
     [InlineData("default", "/api/v1/namespaces/default/configmaps")]
     [InlineData(null, "/api/v1/configmaps")]
     public async Task Watch_Uses_The_Core_Api_Path(string? @namespace, string path)

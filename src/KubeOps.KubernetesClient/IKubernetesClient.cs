@@ -87,7 +87,7 @@ public interface IKubernetesClient : IDisposable
     /// <param name="labelSelector">A string, representing an optional label selector for filtering fetched objects.</param>
     /// <param name="fieldSelector">A string, representing an optional field selector for filtering fetched objects.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>A list of Kubernetes entities.</returns>
+    /// <returns>A list of Kubernetes entities, each with <c>apiVersion</c> and <c>kind</c> set.</returns>
     Task<IList<TEntity>> ListAsync<TEntity>(
         string? @namespace = null,
         string? labelSelector = null,
