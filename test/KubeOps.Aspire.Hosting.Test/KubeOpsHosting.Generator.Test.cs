@@ -21,8 +21,7 @@ public sealed class KubeOpsHostingGeneratorTest
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Uses /bin/sh to simulate the KubeOps CLI.");
 
-        var workDir = Directory.CreateTempSubdirectory("kubeops-generator-test");
-        try
+        await InWorkDirectory(async workDir =>
         {
             var options = new KubeOpsKubernetesManifestOptions()
                 .UseKubeOpsCli(
@@ -32,13 +31,7 @@ public sealed class KubeOpsHostingGeneratorTest
                     "kubeops");
 
             var cancellationToken = TestContext.Current.CancellationToken;
-            var run = Task.Run(
-                () => KubeOpsHostingExtensions.RunKubeOpsGenerator(
-                    Path.Combine(workDir.FullName, "Operator.csproj"),
-                    Path.Combine(workDir.FullName, "out"),
-                    options,
-                    "yaml"),
-                cancellationToken);
+            var run = Task.Run(() => RunGenerator(workDir, options), cancellationToken);
 
             var act = () => run.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
 
@@ -46,6 +39,41 @@ public sealed class KubeOpsHostingGeneratorTest
             exception.Which.Message.Should().StartWith("KubeOps CLI failed with exit code 3.");
             exception.Which.Message.Should().Contain("done");
             exception.Which.Message.Length.Should().BeGreaterThan(StderrBytes);
+        });
+    }
+
+    [Fact]
+    public async Task RunKubeOpsGenerator_Passes_The_Default_Namespace_Without_Namespace()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Uses /bin/sh to simulate the KubeOps CLI.");
+
+        await InWorkDirectory(workDir =>
+        {
+            var argumentsFile = Path.Combine(workDir.FullName, "arguments.txt");
+            var options = new KubeOpsKubernetesManifestOptions { OperatorName = "my-operator" }
+                .UseKubeOpsCli("/bin/sh", "-c", $"printf '%s\\n' \"$@\" > '{argumentsFile}'", "kubeops");
+
+            RunGenerator(workDir, options);
+
+            File.ReadAllLines(argumentsFile).SkipWhile(argument => argument != "--namespace").Skip(1).First()
+                .Should().Be("my-operator-system");
+            return Task.CompletedTask;
+        });
+    }
+
+    private static void RunGenerator(DirectoryInfo workDir, KubeOpsKubernetesManifestOptions options)
+        => KubeOpsHostingExtensions.RunKubeOpsGenerator(
+            Path.Combine(workDir.FullName, "Operator.csproj"),
+            Path.Combine(workDir.FullName, "out"),
+            options,
+            "yaml");
+
+    private static async Task InWorkDirectory(Func<DirectoryInfo, Task> test)
+    {
+        var workDir = Directory.CreateTempSubdirectory("kubeops-generator-test");
+        try
+        {
+            await test(workDir);
         }
         finally
         {
