@@ -58,6 +58,19 @@ working on the project are volunteers.
 
 PRs are squashed and merged into the default branch.
 
+## Releases
+
+A merged PR is released in two steps:
+
+- **Pre-release, the next night.** Every night at 02:00 Swiss time, the `.NET Pre-Release` workflow publishes the
+  changes merged since the last pre-release to NuGet, e.g. as `15.1.0-prerelease.3`. A night without a PR that
+  results in a release, such as a `feat` or `fix`, publishes nothing; the `PR Title` check shows which release a PR
+  results in.
+- **Stable release, when the maintainers start it.** The `.NET Release` workflow runs only by hand, so breaking
+  changes collect on `main` and are released together as one major version. It runs as a dry run by default and
+  shows the next version and its release notes without tagging or publishing; a run without the dry run publishes
+  the release. The PRs it contains get a comment and the `released` label.
+
 ## Documentation Changes
 
 The documentation (this site) lives in the repository under `docs/` and is built with

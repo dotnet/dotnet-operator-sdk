@@ -54,7 +54,9 @@ A few examples:
 - "refactor: changed this and that"
 - "docs: Add docs about KubeOps core"
 
-The PR will be squashed and merged into the default branch.
+The PR will be squashed and merged into the default branch. Merged changes are published as a pre-release the
+next night; stable releases are started by the maintainers (see
+[Releases](https://dotnet.github.io/dotnet-operator-sdk/docs/operator/contribution/#releases)).
 
 ## Local Development
 

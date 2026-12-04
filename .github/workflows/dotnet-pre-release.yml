@@ -1,9 +1,10 @@
 name: .NET Pre-Release
 
+# One pre-release per night instead of one per merge; semantic-release skips nights without releasable changes.
 on:
-  push:
-    branches:
-      - main
+  schedule:
+    - cron: "0 2 * * *" # Every day at 02:00 Swiss time
+      timezone: Europe/Zurich
   workflow_dispatch:
 
 permissions:
