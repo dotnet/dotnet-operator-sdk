@@ -69,7 +69,8 @@ public sealed class KubeOpsKubernetesManifestOptions
     public string? OperatorName { get; set; }
 
     /// <summary>
-    /// Gets or sets the target framework passed to the KubeOps generator.
+    /// Gets or sets the target framework of the operator project the KubeOps generator loads, e.g. <c>net10.0</c>.
+    /// If <see langword="null"/> or empty, the newest target framework of the project is used.
     /// </summary>
     public string? TargetFramework { get; set; }
 
