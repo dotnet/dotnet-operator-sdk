@@ -100,7 +100,7 @@ public interface IKubernetesClient : IDisposable
     /// </summary>
     /// <remarks>
     /// This is invoking the API without any cancellation support. In order to pass a <see cref="CancellationToken"/>,
-    /// you need to use the <see cref="CreateAsync{TEntity}(IEnumerable{TEntity},CancellationToken)"/> overload.
+    /// you need to use the <see cref="ListAsync{TEntity}(string,string,string,CancellationToken)"/> overload.
     /// </remarks>
     /// <typeparam name="TEntity">The type of the Kubernetes entity.</typeparam>
     /// <param name="namespace">
@@ -113,13 +113,12 @@ public interface IKubernetesClient : IDisposable
         params KubernetesSelector[] selectors)
         where TEntity : IKubernetesObject<V1ObjectMeta>
     {
-        using var cts = new CancellationTokenSource();
         var (labelSelector, fieldSelector) = selectors.ToExpressions();
         return ListAsync<TEntity>(
             @namespace,
             labelSelector,
             fieldSelector,
-            cancellationToken: cts.Token);
+            cancellationToken: CancellationToken.None);
     }
 
     /// <summary>
@@ -166,10 +165,7 @@ public interface IKubernetesClient : IDisposable
     /// <returns>The saved instances of the entities.</returns>
     Task<IEnumerable<TEntity>> SaveAsync<TEntity>(params TEntity[] entities)
         where TEntity : IKubernetesObject<V1ObjectMeta>
-    {
-        using var cts = new CancellationTokenSource();
-        return SaveAsync(entities, cts.Token);
-    }
+        => SaveAsync(entities, CancellationToken.None);
 
     /// <summary>
     /// Create the given entity on the Kubernetes API.
@@ -204,9 +200,9 @@ public interface IKubernetesClient : IDisposable
     /// you need to use the <see cref="CreateAsync{TEntity}(IEnumerable{TEntity},CancellationToken)"/> overload.
     /// </remarks>
     /// <returns>The created instances of the entities.</returns>
-    async Task<IEnumerable<TEntity>> CreateAsync<TEntity>(params TEntity[] entities)
+    Task<IEnumerable<TEntity>> CreateAsync<TEntity>(params TEntity[] entities)
         where TEntity : IKubernetesObject<V1ObjectMeta>
-        => await Task.WhenAll(entities.Select(entity => CreateAsync(entity)));
+        => CreateAsync(entities, CancellationToken.None);
 
     /// <summary>
     /// Update (replace) the given entity on the Kubernetes API.
@@ -243,10 +239,7 @@ public interface IKubernetesClient : IDisposable
     /// <returns>The updated instances of the entities.</returns>
     Task<IEnumerable<TEntity>> UpdateAsync<TEntity>(params TEntity[] entities)
         where TEntity : IKubernetesObject<V1ObjectMeta>
-    {
-        using var cts = new CancellationTokenSource();
-        return UpdateAsync(entities, cts.Token);
-    }
+        => UpdateAsync(entities, CancellationToken.None);
 
     /// <summary>
     /// Update the status object of a given entity on the Kubernetes API.
