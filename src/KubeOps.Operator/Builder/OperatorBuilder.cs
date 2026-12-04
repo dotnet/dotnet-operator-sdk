@@ -73,8 +73,30 @@ internal sealed class OperatorBuilder : IOperatorBuilder
         where TImplementation : class, IEntityFinalizer<TEntity>
         where TEntity : IKubernetesObject<V1ObjectMeta>
     {
-        Services.TryAddKeyedTransient<IEntityFinalizer<TEntity>, TImplementation>(identifier);
-        Services.AddSingleton(new EntityFinalizerRegistration<TEntity>(identifier));
+        // The reconciler resolves the finalizer by its identifier, so a second class under the same identifier
+        // would never run. Registering the same class again (e.g. by RegisterComponents() and AddFinalizer) is fine.
+        var existing = Services.FirstOrDefault(d =>
+            d.IsKeyedService
+            && d.ServiceType == typeof(IEntityFinalizer<TEntity>)
+            && Equals(d.ServiceKey, identifier));
+        if (existing is null)
+        {
+            Services.AddKeyedTransient<IEntityFinalizer<TEntity>, TImplementation>(identifier);
+        }
+        else if (existing.KeyedImplementationType is { } other && other != typeof(TImplementation))
+        {
+            throw new InvalidOperationException(
+                $"The finalizer identifier '{identifier}' of entity '{typeof(TEntity).Name}' is already used by " +
+                $"'{other.Name}', so '{typeof(TImplementation).Name}' would never run. Give each finalizer its own " +
+                "identifier; if RegisterComponents() generated both, rename one of the classes or register it with " +
+                "AddFinalizer and an identifier of its own.");
+        }
+
+        var registration = new EntityFinalizerRegistration<TEntity>(identifier);
+        if (!Services.Any(d => Equals(d.ImplementationInstance, registration)))
+        {
+            Services.AddSingleton(registration);
+        }
 
         Services.TryAddTransient<IEventFinalizerAttacherFactory, KubeOpsEventFinalizerAttacherFactory>();
         Services.TryAddTransient<EntityFinalizerAttacher<TImplementation, TEntity>>(services =>
