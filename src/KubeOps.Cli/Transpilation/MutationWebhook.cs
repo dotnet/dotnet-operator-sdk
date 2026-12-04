@@ -8,8 +8,5 @@ using KubeOps.Abstractions.Entities;
 
 namespace KubeOps.Cli.Transpilation;
 
-internal record MutationWebhook(TypeInfo Webhook, Type Entity, EntityMetadata Metadata)
-    : BaseWebhook(Webhook, Metadata)
-{
-    public override string WebhookPath => $"/mutate/{Entity.Name.ToLowerInvariant()}";
-}
+internal sealed record MutationWebhook(TypeInfo Webhook, EntityMetadata Metadata, string WebhookPath)
+    : BaseWebhook(Webhook, Metadata, WebhookPath);

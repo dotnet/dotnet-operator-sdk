@@ -19,7 +19,7 @@ public sealed class CrdGeneratorTest
     {
         var crd = CreateCrd();
 
-        CrdGenerator.ConfigureConversion(crd, false, [], "operator-system");
+        CrdGenerator.ConfigureConversion(crd, null, [], "operator-system");
 
         crd.Spec.Conversion.Strategy.Should().Be("None");
         crd.Spec.Conversion.Webhook.Should().BeNull();
@@ -31,7 +31,7 @@ public sealed class CrdGeneratorTest
         var crd = CreateCrd();
         byte[] caBundle = [1, 2, 3];
 
-        CrdGenerator.ConfigureConversion(crd, true, caBundle, "operator-system");
+        CrdGenerator.ConfigureConversion(crd, "/convert/testing.dev/widgets", caBundle, "operator-system");
 
         crd.Spec.Conversion.Strategy.Should().Be("Webhook");
         crd.Spec.Conversion.Webhook.ConversionReviewVersions.Should().Equal("v1");

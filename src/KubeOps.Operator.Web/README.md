@@ -69,9 +69,10 @@ KubeOps automatically configures routes for your webhooks based on the attribute
 - `[ValidationWebhook(typeof(TEntity))]`: Creates an endpoint at `/validate/{entity-type-name}`
 - `[MutationWebhook(typeof(TEntity))]`: Creates an endpoint at `/mutate/{entity-type-name}`
 - `[ConversionWebhook(typeof(TStorageEntity))]`: Creates an endpoint at `/convert/{group}/{plural-name}`
+- `[ConversionWebhook(group, pluralName)]`: Creates an endpoint at `/convert/{group}/{pluralName}` with the given values
 
 The `{entity-type-name}` is derived from the lowercase C# type name of the entity passed to the webhook attribute (e.g., `V1TestEntity` maps to `/validate/v1testentity`).
-For conversion webhooks, the URL is constructed from the entity's group and plural name from its metadata (e.g., `/convert/webhook.dev/testentities`).
+For conversion webhooks with an entity type, the URL is constructed from the entity's group and plural name from its metadata (e.g., `/convert/webhook.dev/testentities`).
 
 ## Implementation Overview
 
