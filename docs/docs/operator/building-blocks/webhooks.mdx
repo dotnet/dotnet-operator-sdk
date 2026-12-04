@@ -184,6 +184,10 @@ public class DemoConversionWebhook : ConversionWebhook<V2DemoEntity>
   generic base that adds logging. Abstract classes are not registered.
 - **One per entity.** Each entity kind, group and version can have one validation and one mutation webhook. With a
   second one, the operator fails to start and names the duplicate.
+- **Own route.** `[ConversionWebhook("demo.kubeops.dev", "demos")]` serves the conversion webhook at
+  `/convert/demo.kubeops.dev/demos`; `[Route("/my-route")]` instead of the webhook attribute serves any webhook at
+  `/my-route`. The operator and the CLI register the webhook at this route. The CLI cannot read the route of an
+  attribute of your own and fails for it.
 - **Resources only.** The webhooks are registered for the resource, not for its `status` subresource.
 
 ## Common pitfalls

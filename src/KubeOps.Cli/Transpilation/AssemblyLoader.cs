@@ -14,11 +14,13 @@ using k8s.Models;
 using KubeOps.Abstractions.Entities;
 using KubeOps.Abstractions.Entities.Attributes;
 using KubeOps.Abstractions.Rbac;
+using KubeOps.Operator.Web.Webhooks;
 using KubeOps.Operator.Web.Webhooks.Admission.Mutation;
 using KubeOps.Operator.Web.Webhooks.Admission.Validation;
 using KubeOps.Operator.Web.Webhooks.Conversion;
 using KubeOps.Transpiler;
 
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Build.Locator;
 using Microsoft.CodeAnalysis.MSBuild;
 
@@ -224,15 +226,73 @@ internal static partial class AssemblyLoader
 
     public static IEnumerable<ValidationWebhook> GetValidatedEntities(this MetadataLoadContext context) => context
         .GetTypesDerivingFrom(typeof(ValidationWebhook<>))
-        .Select(t => new ValidationWebhook(t.Type, t.Entity, context.ToEntityMetadata(t.Entity).Metadata));
+        .Select(t => new ValidationWebhook(
+            t.Type,
+            context.ToEntityMetadata(t.Entity).Metadata,
+            context.GetWebhookPath(t.Type, new ValidationWebhookAttribute(t.Entity).Uri)));
 
     public static IEnumerable<MutationWebhook> GetMutatedEntities(this MetadataLoadContext context) => context
         .GetTypesDerivingFrom(typeof(MutationWebhook<>))
-        .Select(t => new MutationWebhook(t.Type, t.Entity, context.ToEntityMetadata(t.Entity).Metadata));
+        .Select(t => new MutationWebhook(
+            t.Type,
+            context.ToEntityMetadata(t.Entity).Metadata,
+            context.GetWebhookPath(t.Type, new MutationWebhookAttribute(t.Entity).Uri)));
 
-    public static IEnumerable<EntityMetadata> GetConvertedEntities(this MetadataLoadContext context) => context
+    public static IEnumerable<ConversionWebhook> GetConvertedEntities(this MetadataLoadContext context) => context
         .GetTypesDerivingFrom(typeof(ConversionWebhook<>))
-        .Select(t => context.ToEntityMetadata(t.Entity).Metadata);
+        .Select(t =>
+        {
+            var metadata = context.ToEntityMetadata(t.Entity).Metadata;
+            return new ConversionWebhook(
+                metadata,
+                context.GetWebhookPath(t.Type, CreateConversionWebhookAttribute(metadata).Uri));
+        });
+
+    /// <summary>
+    /// Returns the route the operator registers the webhook at, like <c>WebhookServiceBase.GetWebhookUri</c>: the
+    /// route of the webhook attribute on the class or a base class, otherwise the template of its <c>[Route]</c>.
+    /// Without either, <paramref name="defaultUri"/> is used.
+    /// </summary>
+    private static string GetWebhookPath(this MetadataLoadContext context, Type webhook, Uri defaultUri)
+    {
+        // The webhook attributes derive from RouteAttribute; the list starts with the attributes of the class itself.
+        var routes = webhook.GetInheritedCustomAttributesData<RouteAttribute>().ToList();
+        var route = routes.Find(a => a.AttributeType.GetInterfaces().Any(i => i.Name == nameof(IWebhookAttribute)))
+                    ?? routes.FirstOrDefault();
+
+        if (route is null)
+        {
+            return defaultUri.OriginalString;
+        }
+
+        return context.GetRoute(route) ?? throw new InvalidOperationException(
+            $"The route of the webhook {webhook.Name} cannot be read from its attribute {route.AttributeType.Name}. " +
+            "Use [ValidationWebhook], [MutationWebhook], [ConversionWebhook] or [Route] with a template.");
+    }
+
+    /// <summary>
+    /// Returns the route of a known route attribute, or null for another one. The webhook attributes are created from
+    /// their arguments, so they build the route as at runtime. The conversion webhook attribute resolves an entity type
+    /// with runtime reflection, which fails for a type of the <see cref="MetadataLoadContext"/>; its group and plural
+    /// name are resolved here instead.
+    /// </summary>
+    private static string? GetRoute(this MetadataLoadContext context, CustomAttributeData attribute)
+        => (attribute.AttributeType.Name, attribute.ConstructorArguments) switch
+        {
+            (nameof(ValidationWebhookAttribute), [{ Value: Type entity }])
+                => new ValidationWebhookAttribute(entity).Uri.OriginalString,
+            (nameof(MutationWebhookAttribute), [{ Value: Type entity }])
+                => new MutationWebhookAttribute(entity).Uri.OriginalString,
+            (nameof(ConversionWebhookAttribute), [{ Value: string group }, { Value: string pluralName }])
+                => new ConversionWebhookAttribute(group, pluralName).Uri.OriginalString,
+            (nameof(ConversionWebhookAttribute), [{ Value: Type entity }])
+                => CreateConversionWebhookAttribute(context.ToEntityMetadata(entity).Metadata).Uri.OriginalString,
+            (nameof(RouteAttribute), [{ Value: string { Length: > 0 } template }]) => template,
+            _ => null,
+        };
+
+    private static ConversionWebhookAttribute CreateConversionWebhookAttribute(EntityMetadata metadata)
+        => new(metadata.Group ?? string.Empty, metadata.PluralName);
 
     private static IEnumerable<(TypeInfo Type, Type Entity)> GetTypesDerivingFrom(
         this MetadataLoadContext context,

@@ -8,10 +8,8 @@ using KubeOps.Abstractions.Entities;
 
 namespace KubeOps.Cli.Transpilation;
 
-internal abstract record BaseWebhook(TypeInfo Webhook, EntityMetadata Metadata)
+internal abstract record BaseWebhook(TypeInfo Webhook, EntityMetadata Metadata, string WebhookPath)
 {
-    public abstract string WebhookPath { get; }
-
     private bool HasCreate => Webhook.DeclaredMembers.Any(m => m.Name.StartsWith("Create"));
 
     private bool HasUpdate => Webhook.DeclaredMembers.Any(m => m.Name.StartsWith("Update"));

@@ -26,10 +26,10 @@ internal sealed class CrdGenerator(
 
         foreach (var crd in crds)
         {
-            var hasConversionWebhook = conversionWebhooks
-                .Find(wh => crd.Spec.Group == wh.Group && crd.Spec.Names.Kind == wh.Kind) is not null;
+            var conversionWebhook = conversionWebhooks
+                .Find(wh => crd.Spec.Group == wh.Metadata.Group && crd.Spec.Names.Kind == wh.Metadata.Kind);
 
-            ConfigureConversion(crd, hasConversionWebhook, caBundle, @namespace);
+            ConfigureConversion(crd, conversionWebhook?.WebhookPath, caBundle, @namespace);
 
             output.Add($"{crd.Metadata.Name.Replace('.', '_')}.{outputFormat.GetFileExtension()}", crd);
         }
@@ -37,14 +37,15 @@ internal sealed class CrdGenerator(
 
     // Points the conversion webhook at the service of the operator. The API server requires the namespace of the
     // service; kustomize replaces it with the namespace of the kustomization and, through the configuration of the
-    // KustomizeConfigGenerator, the name with the prefixed service name.
+    // KustomizeConfigGenerator, the name with the prefixed service name. Without a webhook path, no conversion
+    // webhook is registered for the CRD.
     internal static void ConfigureConversion(
         V1CustomResourceDefinition crd,
-        bool hasConversionWebhook,
+        string? webhookPath,
         byte[] caBundle,
         string @namespace)
     {
-        crd.Spec.Conversion = hasConversionWebhook
+        crd.Spec.Conversion = webhookPath is not null
             ? new()
             {
                 Strategy = "Webhook",
@@ -56,7 +57,7 @@ internal sealed class CrdGenerator(
                         CaBundle = caBundle,
                         Service = new()
                         {
-                            Path = $"/convert/{crd.Spec.Group}/{crd.Spec.Names.Plural}",
+                            Path = webhookPath,
                             Name = WebhookDeploymentGenerator.ServiceName,
                             NamespaceProperty = @namespace,
                         },

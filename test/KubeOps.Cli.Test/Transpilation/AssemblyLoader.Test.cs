@@ -94,6 +94,163 @@ public sealed class AssemblyLoaderTest
         mutator.GetOperations().Should().Equal("UPDATE");
     }
 
+    [Theory]
+    [InlineData("[ConversionWebhook(typeof(V1ConversionTestEntity))]", "/convert/testing.dev/conversiontestentitys")]
+    [InlineData("[ConversionWebhook(\"custom.dev\", \"widgets\")]", "/convert/custom.dev/widgets")]
+    [InlineData("", "/convert/testing.dev/conversiontestentitys")]
+    public void Should_Take_The_Conversion_Webhook_Path_From_Its_Attribute(string attribute, string path)
+    {
+        using var parser = CreateParser($$"""
+            using System.Collections.Generic;
+
+            using k8s.Models;
+
+            using KubeOps.Abstractions.Entities;
+            using KubeOps.Operator.Web.Webhooks.Conversion;
+
+            [KubernetesEntity(Group = "testing.dev", ApiVersion = "v1", Kind = "ConversionTestEntity")]
+            public sealed class V1ConversionTestEntity : CustomKubernetesEntity;
+
+            {{attribute}}
+            public sealed class TestConversionWebhook : ConversionWebhook<V1ConversionTestEntity>
+            {
+                protected override IEnumerable<IEntityConverter<V1ConversionTestEntity>> Converters => [];
+            }
+            """);
+
+        var webhook = parser.GetConvertedEntities().Should().ContainSingle().Subject;
+
+        webhook.Metadata.Kind.Should().Be("ConversionTestEntity");
+        webhook.WebhookPath.Should().Be(path);
+    }
+
+    [Fact]
+    public void Should_Take_The_Conversion_Webhook_Path_From_The_Attribute_Of_A_Base_Class()
+    {
+        using var parser = CreateParser("""
+            using System.Collections.Generic;
+
+            using k8s.Models;
+
+            using KubeOps.Abstractions.Entities;
+            using KubeOps.Operator.Web.Webhooks.Conversion;
+
+            [KubernetesEntity(Group = "testing.dev", ApiVersion = "v1", Kind = "ConversionTestEntity")]
+            public sealed class V1ConversionTestEntity : CustomKubernetesEntity;
+
+            [ConversionWebhook("custom.dev", "widgets")]
+            public abstract class AuditedConversionWebhook : ConversionWebhook<V1ConversionTestEntity>;
+
+            public sealed class TestConversionWebhook : AuditedConversionWebhook
+            {
+                protected override IEnumerable<IEntityConverter<V1ConversionTestEntity>> Converters => [];
+            }
+            """);
+
+        parser.GetConvertedEntities().Should().ContainSingle()
+            .Which.WebhookPath.Should().Be("/convert/custom.dev/widgets");
+    }
+
+    [Fact]
+    public void Should_Take_The_Conversion_Webhook_Path_From_A_Route_Attribute()
+    {
+        using var parser = CreateParser("""
+            using System.Collections.Generic;
+
+            using k8s.Models;
+
+            using KubeOps.Abstractions.Entities;
+            using KubeOps.Operator.Web.Webhooks.Conversion;
+
+            using Microsoft.AspNetCore.Mvc;
+
+            [KubernetesEntity(Group = "testing.dev", ApiVersion = "v1", Kind = "ConversionTestEntity")]
+            public sealed class V1ConversionTestEntity : CustomKubernetesEntity;
+
+            [Route("/custom/convert")]
+            public sealed class TestConversionWebhook : ConversionWebhook<V1ConversionTestEntity>
+            {
+                protected override IEnumerable<IEntityConverter<V1ConversionTestEntity>> Converters => [];
+            }
+            """);
+
+        parser.GetConvertedEntities().Should().ContainSingle()
+            .Which.WebhookPath.Should().Be("/custom/convert");
+    }
+
+    [Fact]
+    public void Should_Take_The_Admission_Webhook_Paths_From_Their_Attributes()
+    {
+        using var parser = CreateParser("""
+            using k8s;
+            using k8s.Models;
+
+            using KubeOps.Abstractions.Entities;
+            using KubeOps.Operator.Web.Webhooks.Admission.Mutation;
+            using KubeOps.Operator.Web.Webhooks.Admission.Validation;
+
+            using Microsoft.AspNetCore.Mvc;
+
+            [KubernetesEntity(Group = "testing.dev", ApiVersion = "v1", Kind = "WebhookTestEntity")]
+            public sealed class V1WebhookTestEntity : CustomKubernetesEntity;
+
+            [ValidationWebhook(typeof(V2WebhookTestEntity))]
+            public abstract class AuditedValidationWebhook<TEntity> : ValidationWebhook<TEntity>
+                where TEntity : IKubernetesObject<V1ObjectMeta>;
+
+            [KubernetesEntity(Group = "testing.dev", ApiVersion = "v2", Kind = "WebhookTestEntity")]
+            public sealed class V2WebhookTestEntity : CustomKubernetesEntity;
+
+            public sealed class IndirectValidator : AuditedValidationWebhook<V1WebhookTestEntity>
+            {
+                public override ValidationResult Create(V1WebhookTestEntity entity, bool dryRun) => Success();
+            }
+
+            [Route("/custom/mutate")]
+            public sealed class RoutedMutator : MutationWebhook<V1WebhookTestEntity>
+            {
+                public override MutationResult<V1WebhookTestEntity> Create(
+                    V1WebhookTestEntity entity,
+                    bool dryRun) => NoChanges();
+            }
+            """);
+
+        parser.GetValidatedEntities().Should().ContainSingle()
+            .Which.WebhookPath.Should().Be("/validate/v2webhooktestentity");
+        parser.GetMutatedEntities().Should().ContainSingle()
+            .Which.WebhookPath.Should().Be("/custom/mutate");
+    }
+
+    [Fact]
+    public void Should_Reject_A_Webhook_Attribute_It_Cannot_Read_The_Route_Of()
+    {
+        using var parser = CreateParser("""
+            using System;
+
+            using k8s.Models;
+
+            using KubeOps.Abstractions.Entities;
+            using KubeOps.Operator.Web.Webhooks.Admission.Validation;
+
+            [KubernetesEntity(Group = "testing.dev", ApiVersion = "v1", Kind = "WebhookTestEntity")]
+            public sealed class V1WebhookTestEntity : CustomKubernetesEntity;
+
+            public sealed class AuditedValidationWebhookAttribute()
+                : ValidationWebhookAttribute(typeof(V1WebhookTestEntity));
+
+            [AuditedValidationWebhook]
+            public sealed class AuditedValidator : ValidationWebhook<V1WebhookTestEntity>
+            {
+                public override ValidationResult Create(V1WebhookTestEntity entity, bool dryRun) => Success();
+            }
+            """);
+
+        var act = () => parser.GetValidatedEntities().ToList();
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*AuditedValidator*AuditedValidationWebhookAttribute*");
+    }
+
     private static MetadataLoadContext CreateParser(string source)
     {
         var syntaxTree = CSharpSyntaxTree.ParseText(source, path: "AssemblyLoaderTest.cs");

@@ -8,8 +8,5 @@ using KubeOps.Abstractions.Entities;
 
 namespace KubeOps.Cli.Transpilation;
 
-internal record ValidationWebhook(TypeInfo Webhook, Type Entity, EntityMetadata Metadata)
-    : BaseWebhook(Webhook, Metadata)
-{
-    public override string WebhookPath => $"/validate/{Entity.Name.ToLowerInvariant()}";
-}
+internal sealed record ValidationWebhook(TypeInfo Webhook, EntityMetadata Metadata, string WebhookPath)
+    : BaseWebhook(Webhook, Metadata, WebhookPath);
