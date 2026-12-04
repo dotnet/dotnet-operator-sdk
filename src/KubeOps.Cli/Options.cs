@@ -24,8 +24,8 @@ internal static class Options
 
     public static readonly Option<string?> TargetFramework = new("--target-framework", "--tfm")
     {
-        Description = "Target framework of projects in the solution to search for entities. " +
-                      "If omitted, the newest framework is used.",
+        Description = "Target framework of the project, or of the projects in the solution, to search for " +
+                      "entities. If omitted, the newest framework is used.",
     };
 
     public static readonly Option<Regex?> SolutionProjectRegex = new("--project")

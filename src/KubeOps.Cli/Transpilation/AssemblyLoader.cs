@@ -71,7 +71,10 @@ internal static partial class AssemblyLoader
         ParseResult parseResult)
         => file switch
         {
-            { Extension: ".csproj", Exists: true } => ForProject(console, file),
+            { Extension: ".csproj", Exists: true } => ForProject(
+                console,
+                file,
+                parseResult.GetValue(Options.TargetFramework)),
             { Extension: ".sln" or ".slnx", Exists: true } => ForSolution(
                 console,
                 file,
@@ -83,15 +86,27 @@ internal static partial class AssemblyLoader
 
     public static Task<MetadataLoadContext> ForProject(
         IAnsiConsole console,
-        FileInfo projectFile)
+        FileInfo projectFile,
+        string? targetFramework = null)
         => console.Status().StartAsync($"Compiling {projectFile.Name}...", async _ =>
         {
+            targetFramework ??= "latest";
+
             console.MarkupLineInterpolated($"Compile project [aqua]{projectFile.FullName}[/].");
+            console.MarkupLineInterpolated($"[grey]With Target Platform:[/] {targetFramework}");
+
             using var workspace = MSBuildWorkspace.Create();
             workspace.SkipUnrecognizedProjects = true;
             workspace.LoadMetadataForReferencedProjects = true;
             console.WriteLine("Load project.");
-            var project = await workspace.OpenProjectAsync(projectFile.FullName);
+            var openedProject = await workspace.OpenProjectAsync(projectFile.FullName);
+
+            var project = SelectTargetFrameworks(
+                    workspace.CurrentSolution.Projects.Where(p => p.FilePath == openedProject.FilePath),
+                    targetFramework)
+                .FirstOrDefault().Project
+                ?? throw new InvalidOperationException(
+                    $"The project {projectFile.Name} does not target the framework {targetFramework}.");
             console.MarkupLine("[green]Project loaded.[/]");
             console.WriteLine("Load compilation context.");
             var compilation = await project.GetCompilationAsync();
@@ -148,20 +163,8 @@ internal static partial class AssemblyLoader
             var solution = await workspace.OpenSolutionAsync(slnFile.FullName);
             console.MarkupLine("[green]Solution loaded.[/]");
 
-            var assemblies = await Task.WhenAll(solution.Projects
-                .Select(p =>
-                {
-                    var name = TargetFrameworkComparer.TfmRegex().Replace(p.Name, string.Empty);
-                    var ltfm = TargetFrameworkComparer.TfmRegex().Match(p.Name).Groups["tfm"].Value;
-                    return (Name: name, TargetFramework: ltfm, Project: p);
-                })
-                .Where(p =>
-                    projectFilter.IsMatch(p.Name)
-                    && (targetFramework == "latest" || p.TargetFramework.Length == 0 || p.TargetFramework == targetFramework))
-                .OrderByDescending(p => p.TargetFramework, new TargetFrameworkComparer())
-                .GroupBy(p => p.Name)
-                .Select(p => p.FirstOrDefault())
-                .Where(p => p != default)
+            var assemblies = await Task.WhenAll(SelectTargetFrameworks(solution.Projects, targetFramework)
+                .Where(p => projectFilter.IsMatch(p.Name))
                 .Select(async p =>
                 {
                     console.MarkupLineInterpolated(
@@ -293,6 +296,27 @@ internal static partial class AssemblyLoader
 
     private static ConversionWebhookAttribute CreateConversionWebhookAttribute(EntityMetadata metadata)
         => new(metadata.Group ?? string.Empty, metadata.PluralName);
+
+    /// <summary>
+    /// Returns one variant per project: MSBuild loads a project with several target frameworks once per framework,
+    /// named with the framework as suffix, e.g. <c>Operator(net10.0)</c>. The variant of
+    /// <paramref name="targetFramework"/> is used, or the newest for <c>latest</c>; a project with one target
+    /// framework has no suffix and is always used. The framework is not set as MSBuild property, because it would
+    /// apply to referenced projects that do not target it as well.
+    /// </summary>
+    private static IEnumerable<(string Name, string TargetFramework, Microsoft.CodeAnalysis.Project Project)>
+        SelectTargetFrameworks(IEnumerable<Microsoft.CodeAnalysis.Project> projects, string targetFramework)
+        => projects
+            .Select(p => (
+                Name: TargetFrameworkComparer.TfmRegex().Replace(p.Name, string.Empty),
+                TargetFramework: TargetFrameworkComparer.TfmRegex().Match(p.Name).Groups["tfm"].Value,
+                Project: p))
+            .Where(p => targetFramework == "latest"
+                        || p.TargetFramework.Length == 0
+                        || p.TargetFramework == targetFramework)
+            .OrderByDescending(p => p.TargetFramework, new TargetFrameworkComparer())
+            .GroupBy(p => p.Name)
+            .Select(g => g.First());
 
     private static IEnumerable<(TypeInfo Type, Type Entity)> GetTypesDerivingFrom(
         this MetadataLoadContext context,

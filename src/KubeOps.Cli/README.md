@@ -87,7 +87,7 @@ All commands support the following global options:
 - `--no-ansi`: Disable ANSI colored output. This is automatically enabled when running in CI/CD environments (GitHub Actions, Azure Pipelines, Jenkins, GitLab CI, etc.)
 - `--force` or `-f`: Skip confirmation prompts
 - `--project`: Regex pattern to filter projects in a solution
-- `--target-framework`: Specify target framework for solution projects
+- `--target-framework`: Target framework of the project or of the solution projects to load, e.g. `net10.0`; the newest by default
 
 ## Usage
 
