@@ -34,14 +34,14 @@ internal abstract class WebhookServiceBase(
 
     private string BasePrefix => $"{uri.AbsoluteUri.TrimEnd('/')}/";
 
-    internal async Task RegisterAll()
+    internal async Task RegisterAll(CancellationToken cancellationToken)
     {
-        await RegisterValidators();
-        await RegisterMutators();
-        await RegisterConverters();
+        await RegisterValidators(cancellationToken);
+        await RegisterMutators(cancellationToken);
+        await RegisterConverters(cancellationToken);
     }
 
-    internal async Task RegisterValidators()
+    internal async Task RegisterValidators(CancellationToken cancellationToken)
     {
         var registrations = loader.ValidationWebhooks.Select(w => new ValidatingWebhookRegistration(
             Entities.ToEntityMetadata(w.Entity).Metadata,
@@ -52,12 +52,12 @@ internal abstract class WebhookServiceBase(
 
         if (validatorConfig.Webhooks.Any())
         {
-            await client.SaveAsync(validatorConfig);
+            await client.SaveAsync(validatorConfig, cancellationToken);
             _validatingConfigurationName = validatorConfig.Name();
         }
     }
 
-    internal async Task RegisterMutators()
+    internal async Task RegisterMutators(CancellationToken cancellationToken)
     {
         var registrations = loader.MutationWebhooks.Select(w => new MutatingWebhookRegistration(
             Entities.ToEntityMetadata(w.Entity).Metadata,
@@ -68,7 +68,7 @@ internal abstract class WebhookServiceBase(
 
         if (mutatorConfig.Webhooks.Any())
         {
-            await client.SaveAsync(mutatorConfig);
+            await client.SaveAsync(mutatorConfig, cancellationToken);
             _mutatingConfigurationName = mutatorConfig.Name();
         }
     }
@@ -105,14 +105,16 @@ internal abstract class WebhookServiceBase(
         }
     }
 
-    internal async Task RegisterConverters()
+    internal async Task RegisterConverters(CancellationToken cancellationToken)
     {
         foreach (var wh in loader.ConversionWebhooks)
         {
             var metadata = Entities.ToEntityMetadata(wh.Entity).Metadata;
             var crdName = $"{metadata.PluralName}.{metadata.Group}";
 
-            if (await client.GetAsync<V1CustomResourceDefinition>(crdName) is not { } crd)
+            if (await client.GetAsync<V1CustomResourceDefinition>(
+                    crdName,
+                    cancellationToken: cancellationToken) is not { } crd)
             {
                 continue;
             }
@@ -133,7 +135,7 @@ internal abstract class WebhookServiceBase(
                 },
             };
 
-            await client.UpdateAsync(crd);
+            await client.UpdateAsync(crd, cancellationToken);
         }
     }
 

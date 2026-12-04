@@ -23,7 +23,7 @@ internal sealed class CertificateWebhookService(ILogger<CertificateWebhookServic
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         logger.LogDebug("Registering webhooks");
-        await RegisterAll();
+        await RegisterAll(cancellationToken);
     }
 
     public Task StopAsync(CancellationToken cancellationToken)

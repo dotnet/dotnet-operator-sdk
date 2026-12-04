@@ -64,11 +64,7 @@ public sealed class WebhookServiceBaseTest
     public async Task Should_Register_Conversion_Webhooks_On_The_Crd()
     {
         byte[] caBundle = [1, 2, 3];
-        _client.Existing[CrdName] = new V1CustomResourceDefinition
-        {
-            Metadata = new() { Name = CrdName },
-            Spec = new(),
-        };
+        AddCrd();
 
         await Service(BaseUri, typeof(TestConverter), caBundle).StartAsync(TestContext.Current.CancellationToken);
 
@@ -82,12 +78,29 @@ public sealed class WebhookServiceBaseTest
     }
 
     [Fact]
+    public async Task Should_Not_Register_Conversion_Webhooks_When_Cancelled()
+    {
+        AddCrd();
+
+        var start = () => Service(BaseUri, typeof(TestConverter)).StartAsync(new CancellationToken(canceled: true));
+
+        await start.Should().ThrowAsync<OperationCanceledException>();
+        _client.Updated.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Should_Skip_Conversion_Webhooks_Without_Crd()
     {
         await Service(BaseUri, typeof(TestConverter)).StartAsync(TestContext.Current.CancellationToken);
 
         _client.Updated.Should().BeEmpty();
     }
+
+    private void AddCrd() => _client.Existing[CrdName] = new V1CustomResourceDefinition
+    {
+        Metadata = new() { Name = CrdName },
+        Spec = new(),
+    };
 
     private ExternalWebhookService Service(Uri baseUri, Type webhook, byte[]? caBundle = null) => new(
         NullLogger<ExternalWebhookService>.Instance,

@@ -4,6 +4,7 @@
 
 using FluentAssertions;
 
+using KubeOps.Abstractions.Webhooks;
 using KubeOps.Operator.Web.Certificates;
 using KubeOps.Operator.Web.Test.TestApp;
 using KubeOps.Operator.Web.Test.Webhooks;
@@ -22,17 +23,9 @@ public sealed class CertificateWebhookServiceTest : IDisposable
     [Fact]
     public async Task StartAsync_Uses_Root_Certificate_As_Webhook_CaBundle()
     {
-        var client = new CapturingKubernetesClient();
         var factory = new CapturingWebhookConfigurationFactory();
-        var service = new CertificateWebhookService(
-            NullLogger<CertificateWebhookService>.Instance,
-            client,
-            TestWebhooks.Loader,
-            new(Environment.MachineName, 443),
-            _certificateProvider,
-            factory);
 
-        await service.StartAsync(TestContext.Current.CancellationToken);
+        await CreateService(new CapturingKubernetesClient(), factory).StartAsync(TestContext.Current.CancellationToken);
 
         var expectedRootCaBundle = _certificateProvider.Root.Certificate.EncodeToPemBytes();
         var serverCertificateBundle = _certificateProvider.Server.Certificate.EncodeToPemBytes();
@@ -51,18 +44,24 @@ public sealed class CertificateWebhookServiceTest : IDisposable
     }
 
     [Fact]
+    public async Task StartAsync_Stops_Registering_When_Cancelled()
+    {
+        var client = new CapturingKubernetesClient();
+        var service = CreateService(client, new KubeOpsWebhookConfigurationFactory());
+
+        var start = () => service.StartAsync(new CancellationToken(canceled: true));
+
+        await start.Should().ThrowAsync<OperationCanceledException>();
+        client.Existing.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task StopAsync_Keeps_The_Webhook_Configurations()
     {
         // The certificate provider can serve an operator inside the cluster. During a rolling update the old pod
         // stops after the new one registered the same configurations, so stopping must not remove them.
         var client = new CapturingKubernetesClient();
-        var service = new CertificateWebhookService(
-            NullLogger<CertificateWebhookService>.Instance,
-            client,
-            TestWebhooks.Loader,
-            new(Environment.MachineName, 443),
-            new CertificateGenerator(Environment.MachineName),
-            new KubeOpsWebhookConfigurationFactory());
+        var service = CreateService(client, new KubeOpsWebhookConfigurationFactory());
         await service.StartAsync(TestContext.Current.CancellationToken);
 
         await service.StopAsync(TestContext.Current.CancellationToken);
@@ -77,4 +76,15 @@ public sealed class CertificateWebhookServiceTest : IDisposable
     {
         _certificateProvider.Dispose();
     }
+
+    private CertificateWebhookService CreateService(
+        CapturingKubernetesClient client,
+        IWebhookConfigurationFactory factory)
+        => new(
+            NullLogger<CertificateWebhookService>.Instance,
+            client,
+            TestWebhooks.Loader,
+            new(Environment.MachineName, 443),
+            _certificateProvider,
+            factory);
 }
