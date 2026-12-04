@@ -26,8 +26,12 @@ public sealed class KubeOpsKubernetesManifestOptions
     public IList<string> KubeOpsCliArguments { get; } = [];
 
     /// <summary>
-    /// Gets or sets the Kubernetes namespace used in generated RBAC subjects.
+    /// Gets or sets the Kubernetes namespace of the generated resources, the service account and the RBAC subjects.
     /// </summary>
+    /// <remarks>
+    /// <c>AddKubeOps</c> sets it to <c>&lt;resource name&gt;-system</c>. If it is <see langword="null"/>,
+    /// <c>&lt;operator name&gt;-system</c> is used.
+    /// </remarks>
     public string? Namespace { get; set; }
 
     /// <summary>

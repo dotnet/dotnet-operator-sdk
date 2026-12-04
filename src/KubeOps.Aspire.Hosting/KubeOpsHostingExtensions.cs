@@ -285,7 +285,7 @@ public static class KubeOpsHostingExtensions
             "--clear-out",
             "--no-ansi",
             "--namespace",
-            options.Namespace ?? $"{options.OperatorName}-system",
+            GetNamespace(options),
             "--docker-image",
             options.DockerImage,
             "--docker-image-tag",
@@ -304,7 +304,7 @@ public static class KubeOpsHostingExtensions
             arguments.Add(options.TargetFramework);
         }
 
-        arguments.Add(options.OperatorName ?? "operator");
+        arguments.Add(GetOperatorName(options));
         arguments.Add(projectPath);
 
         var startInfo = new ProcessStartInfo
@@ -341,6 +341,53 @@ public static class KubeOpsHostingExtensions
                 $"{stdout}{Environment.NewLine}{stderr}");
         }
     }
+
+    /// <summary>
+    /// The operator name passed to the KubeOps CLI.
+    /// </summary>
+    /// <param name="options">The manifest options.</param>
+    /// <returns>The operator name.</returns>
+    internal static string GetOperatorName(KubeOpsKubernetesManifestOptions options)
+        => options.OperatorName ?? "operator";
+
+    /// <summary>
+    /// The namespace of the generated resources. Without <see cref="KubeOpsKubernetesManifestOptions.Namespace"/>,
+    /// it is <c>&lt;operator name&gt;-system</c>, the namespace the KubeOps CLI generates the manifests for.
+    /// </summary>
+    /// <param name="options">The manifest options.</param>
+    /// <returns>The namespace.</returns>
+    internal static string GetNamespace(KubeOpsKubernetesManifestOptions options)
+        => options.Namespace ?? $"{GetOperatorName(options)}-system";
+
+    internal static void RewriteServiceAccountSubjects(JsonObject json, KubeOpsKubernetesManifestOptions options)
+    {
+        if (json["subjects"] is not JsonArray subjects)
+        {
+            return;
+        }
+
+        var namespaceName = GetNamespace(options);
+        foreach (var subject in subjects.OfType<JsonObject>())
+        {
+            if (subject["kind"]?.GetValue<string>() is not "ServiceAccount")
+            {
+                continue;
+            }
+
+            subject["name"] = options.ServiceAccountName;
+            subject["namespace"] = namespaceName;
+        }
+    }
+
+    internal static BaseKubernetesResource CreateServiceAccount(KubeOpsKubernetesManifestOptions options)
+        => new KubeOpsGeneratedKubernetesResource("v1", "ServiceAccount")
+        {
+            Metadata = new ObjectMetaV1
+            {
+                Name = options.ServiceAccountName,
+                Namespace = GetNamespace(options),
+            },
+        };
 
     private static KubeOpsKubernetesManifestOptions CreateDefaultManifestOptions(string name)
         => new()
@@ -444,7 +491,7 @@ public static class KubeOpsHostingExtensions
                 {
                     throw new InvalidOperationException(
                         $"Kubernetes CRD '{name}' is required before running operator " +
-                        $"'{publish.Options.OperatorName ?? "operator"}'.");
+                        $"'{GetOperatorName(publish.Options)}'.");
                 }
 
                 continue;
@@ -862,39 +909,6 @@ public static class KubeOpsHostingExtensions
 
         value = 0;
         return false;
-    }
-
-    private static void RewriteServiceAccountSubjects(JsonObject json, KubeOpsKubernetesManifestOptions options)
-    {
-        if (json["subjects"] is not JsonArray subjects)
-        {
-            return;
-        }
-
-        foreach (var subject in subjects.OfType<JsonObject>())
-        {
-            if (subject["kind"]?.GetValue<string>() is not "ServiceAccount")
-            {
-                continue;
-            }
-
-            subject["name"] = options.ServiceAccountName;
-            subject["namespace"] = options.Namespace;
-        }
-    }
-
-    private static BaseKubernetesResource CreateServiceAccount(KubeOpsKubernetesManifestOptions options)
-    {
-        var metadata = new ObjectMetaV1 { Name = options.ServiceAccountName };
-        if (options.Namespace is { } namespaceName)
-        {
-            metadata.Namespace = namespaceName;
-        }
-
-        return new KubeOpsGeneratedKubernetesResource("v1", "ServiceAccount")
-        {
-            Metadata = metadata,
-        };
     }
 
     private static ObjectMetaV1 CreateMetadata(JsonObject? metadata)
