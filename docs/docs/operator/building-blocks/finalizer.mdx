@@ -57,6 +57,10 @@ builder.Services
         FinalizerRegistrations.OtherFinalizerIdentifier);
 ```
 
+Each identifier belongs to one finalizer class per entity, since only one of them would ever run. `AddFinalizer`,
+also when called by `RegisterComponents()`, throws an `InvalidOperationException` if another class already uses the
+identifier.
+
 `RegisterComponents()` also registers the components of referenced projects that use KubeOps; register those
 yourself as well.
 

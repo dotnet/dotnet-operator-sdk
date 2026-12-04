@@ -18,6 +18,7 @@ using KubeOps.Abstractions.Reconciliation.Queue;
 using KubeOps.KubernetesClient;
 using KubeOps.KubernetesClient.Selectors;
 using KubeOps.Operator.Builder;
+using KubeOps.Operator.Finalizer;
 using KubeOps.Operator.Queue;
 using KubeOps.Operator.Test.TestEntities;
 using KubeOps.Operator.Watcher;
@@ -200,6 +201,34 @@ public sealed class OperatorBuilderTest
         _builder.Services.Should().Contain(s =>
             s.ServiceType == typeof(EntityFinalizerAttacher<TestFinalizer, V1OperatorIntegrationTestEntity>) &&
             s.Lifetime == ServiceLifetime.Transient);
+    }
+
+    [Fact]
+    public void Should_Throw_When_Registering_Another_Finalizer_Under_The_Same_Identifier()
+    {
+        _builder.AddFinalizer<TestFinalizer, V1OperatorIntegrationTestEntity>("operator.test/cleanup");
+
+        var act = () => _builder.AddFinalizer<OtherTestFinalizer, V1OperatorIntegrationTestEntity>(
+            "operator.test/cleanup");
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*'operator.test/cleanup'*'TestFinalizer'*'OtherTestFinalizer' would never run*");
+    }
+
+    [Fact]
+    public void Should_Allow_Registering_The_Same_Finalizer_Under_The_Same_Identifier_Twice()
+    {
+        _builder.AddFinalizer<TestFinalizer, V1OperatorIntegrationTestEntity>("operator.test/cleanup");
+
+        var act = () => _builder.AddFinalizer<TestFinalizer, V1OperatorIntegrationTestEntity>(
+            "operator.test/cleanup");
+
+        act.Should().NotThrow();
+        _builder.Services.Should()
+            .ContainSingle(s => s.IsKeyedService && s.KeyedImplementationType == typeof(TestFinalizer));
+        _builder.Services.Should()
+            .ContainSingle(s =>
+                s.ImplementationInstance is EntityFinalizerRegistration<V1OperatorIntegrationTestEntity>);
     }
 
     [Fact]
@@ -390,6 +419,14 @@ public sealed class OperatorBuilderTest
     private sealed class TestFinalizer : IEntityFinalizer<V1OperatorIntegrationTestEntity>
     {
         public Task<ReconciliationResult<V1OperatorIntegrationTestEntity>> FinalizeAsync(V1OperatorIntegrationTestEntity entity, CancellationToken cancellationToken) =>
+            Task.FromResult(ReconciliationResult<V1OperatorIntegrationTestEntity>.Success(entity));
+    }
+
+    private sealed class OtherTestFinalizer : IEntityFinalizer<V1OperatorIntegrationTestEntity>
+    {
+        public Task<ReconciliationResult<V1OperatorIntegrationTestEntity>> FinalizeAsync(
+            V1OperatorIntegrationTestEntity entity,
+            CancellationToken cancellationToken) =>
             Task.FromResult(ReconciliationResult<V1OperatorIntegrationTestEntity>.Success(entity));
     }
 
