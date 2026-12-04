@@ -7,6 +7,7 @@ using System.Collections;
 using k8s;
 using k8s.Models;
 
+using KubeOps.Abstractions.Entities;
 using KubeOps.Abstractions.Logging;
 using KubeOps.Abstractions.Reconciliation;
 
@@ -105,7 +106,9 @@ public sealed record EntityLoggingScope : IReadOnlyCollection<KeyValuePair<strin
     {
         items["EventType"] = eventType;
         items["ReconciliationTriggerSource"] = triggerSource;
-        items[nameof(entity.Kind)] = entity.Kind;
+
+        // Null like the other fields if neither the entity nor its type has a kind.
+        items[nameof(entity.Kind)] = entity.GetKind()!;
         items["Namespace"] = entity.Namespace();
         items["Name"] = entity.Name();
         items["Uid"] = entity.Uid();

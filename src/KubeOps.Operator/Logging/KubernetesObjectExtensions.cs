@@ -5,6 +5,8 @@
 using k8s;
 using k8s.Models;
 
+using KubeOps.Abstractions.Entities;
+
 namespace KubeOps.Operator.Logging;
 
 /// <summary>
@@ -24,6 +26,8 @@ public static class KubernetesObjectExtensions
     /// <item><description><c>Kind/Name</c> when the UID is absent.</description></item>
     /// <item><description><c>Kind</c> when only the kind is present.</description></item>
     /// </list>
+    /// If the object carries no kind, e.g. a built-in type created with <c>new</c>, the kind of its type is used
+    /// (see <see cref="KubernetesExtensions.GetKind"/>).
     /// </returns>
     /// <example>
     /// <code language="csharp">
@@ -33,7 +37,7 @@ public static class KubernetesObjectExtensions
     /// </code>
     /// </example>
     public static string ToIdentifierString(this IKubernetesObject<V1ObjectMeta> kubernetesObject)
-        => $"{kubernetesObject.Kind}{(string.IsNullOrEmpty(kubernetesObject.Name()) ? string.Empty : $"/{kubernetesObject.Name()}")}{(string.IsNullOrEmpty(kubernetesObject.Uid()) ? string.Empty : $" (UID: {kubernetesObject.Uid()})")}";
+        => $"{kubernetesObject.GetKind()}{(string.IsNullOrEmpty(kubernetesObject.Name()) ? string.Empty : $"/{kubernetesObject.Name()}")}{(string.IsNullOrEmpty(kubernetesObject.Uid()) ? string.Empty : $" (UID: {kubernetesObject.Uid()})")}";
 
     /// <summary>
     /// Builds a human-readable identifier string for the Kubernetes object reference, suitable for use in log messages.

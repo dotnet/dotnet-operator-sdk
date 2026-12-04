@@ -51,8 +51,8 @@ public static class KubernetesExtensions
     /// Create a <see cref="V1ObjectReference"/> of a kubernetes object.
     /// </summary>
     /// <remarks>
-    /// If the object carries no <c>apiVersion</c> or <c>kind</c>, e.g. a core type created with <c>new</c>, they are
-    /// taken from the <see cref="KubernetesEntityAttribute"/> of its type.
+    /// If the object carries no <c>apiVersion</c> or <c>kind</c>, e.g. a built-in type created with <c>new</c>, they
+    /// are taken from the <see cref="KubernetesEntityAttribute"/> of its type.
     /// </remarks>
     /// <param name="kubernetesObject">The object that should be translated.</param>
     /// <returns>The created <see cref="V1ObjectReference"/>.</returns>
@@ -118,7 +118,7 @@ public static class KubernetesExtensions
         if (resource.GetController() is { } existing && !RefersToSameObject(existing, reference))
         {
             throw new InvalidOperationException(
-                $"{resource.Kind} {resource.Name()} is already controlled by {existing.Kind} {existing.Name}.");
+                $"{resource.GetKind()} {resource.Name()} is already controlled by {existing.Kind} {existing.Name}.");
         }
 
         resource.UpsertOwnerReference(owner, reference);
@@ -131,7 +131,7 @@ public static class KubernetesExtensions
     /// <remarks>
     /// The reference sets neither <c>controller</c> nor <c>blockOwnerDeletion</c>. Use
     /// <see cref="MakeControllerReference"/> for the owner that controls the resource. If the object carries no
-    /// <c>apiVersion</c> or <c>kind</c>, e.g. a core type created with <c>new</c>, they are taken from the
+    /// <c>apiVersion</c> or <c>kind</c>, e.g. a built-in type created with <c>new</c>, they are taken from the
     /// <see cref="KubernetesEntityAttribute"/> of its type.
     /// </remarks>
     /// <param name="kubernetesObject">The object that should be translated.</param>
@@ -167,6 +167,37 @@ public static class KubernetesExtensions
     public static KubernetesEntityAttribute? GetKubernetesEntityAttribute(this IKubernetesObject<V1ObjectMeta> entity)
         => entity.GetType().GetCustomAttribute<KubernetesEntityAttribute>(true);
 
+    /// <summary>
+    /// Returns the <c>apiVersion</c> of the object, or the one of its type if the object carries none.
+    /// </summary>
+    /// <remarks>
+    /// Built-in types created with <c>new</c> carry no <c>apiVersion</c>, nor do the items of a list read through
+    /// <see cref="IKubernetes"/> directly. Their <see cref="KubernetesEntityAttribute"/> knows it.
+    /// </remarks>
+    /// <param name="kubernetesObject">The Kubernetes object.</param>
+    /// <returns>The <c>apiVersion</c>, e.g. <c>v1</c> or <c>apps/v1</c>, or <see langword="null"/> if neither the
+    /// object nor its type has one.</returns>
+    public static string? GetApiVersion(this IKubernetesObject<V1ObjectMeta> kubernetesObject)
+        => string.IsNullOrEmpty(kubernetesObject.ApiVersion)
+           && kubernetesObject.GetKubernetesEntityAttribute() is { } attribute
+            ? new EntityMetadata(attribute.Kind, attribute.ApiVersion, attribute.Group).GroupWithVersion
+            : kubernetesObject.ApiVersion;
+
+    /// <summary>
+    /// Returns the <c>kind</c> of the object, or the one of its type if the object carries none.
+    /// </summary>
+    /// <remarks>
+    /// Built-in types created with <c>new</c> carry no <c>kind</c>, nor do the items of a list read through
+    /// <see cref="IKubernetes"/> directly. Their <see cref="KubernetesEntityAttribute"/> knows it.
+    /// </remarks>
+    /// <param name="kubernetesObject">The Kubernetes object.</param>
+    /// <returns>The <c>kind</c>, e.g. <c>Secret</c>, or <see langword="null"/> if neither the object nor its type
+    /// has one.</returns>
+    public static string? GetKind(this IKubernetesObject<V1ObjectMeta> kubernetesObject)
+        => string.IsNullOrEmpty(kubernetesObject.Kind)
+            ? kubernetesObject.GetKubernetesEntityAttribute()?.Kind ?? kubernetesObject.Kind
+            : kubernetesObject.Kind;
+
     private static IList<V1OwnerReference> EnsureOwnerReferences(this V1ObjectMeta meta) =>
         meta.OwnerReferences ??= new List<V1OwnerReference>();
 
@@ -193,7 +224,7 @@ public static class KubernetesExtensions
             if (string.IsNullOrEmpty(resourceNamespace))
             {
                 throw new ArgumentException(
-                    $"{resource.Kind} {resource.Name()} has no namespace, but its owner is in namespace " +
+                    $"{resource.GetKind()} {resource.Name()} has no namespace, but its owner is in namespace " +
                     $"{ownerNamespace}. A cluster-scoped resource cannot have a namespaced owner; for a " +
                     "namespaced resource, set the namespace before adding the owner.",
                     nameof(owner));
@@ -202,7 +233,7 @@ public static class KubernetesExtensions
             if (resourceNamespace != ownerNamespace)
             {
                 throw new ArgumentException(
-                    $"The owner of {resource.Kind} {resource.Name()} must be cluster-scoped or in namespace " +
+                    $"The owner of {resource.GetKind()} {resource.Name()} must be cluster-scoped or in namespace " +
                     $"{resourceNamespace}, but is in namespace {ownerNamespace}.",
                     nameof(owner));
             }
@@ -232,17 +263,4 @@ public static class KubernetesExtensions
 
     private static string ApiGroup(string? apiVersion)
         => apiVersion?.Split('/') is [var group, _] ? group : string.Empty;
-
-    // An object can lack apiVersion and kind, e.g. a core type created with new or an item of a list read through
-    // IKubernetes directly; the entity attribute of the type knows them.
-    private static string? GetApiVersion(this IKubernetesObject<V1ObjectMeta> kubernetesObject)
-        => string.IsNullOrEmpty(kubernetesObject.ApiVersion)
-           && kubernetesObject.GetKubernetesEntityAttribute() is { } attribute
-            ? new EntityMetadata(attribute.Kind, attribute.ApiVersion, attribute.Group).GroupWithVersion
-            : kubernetesObject.ApiVersion;
-
-    private static string? GetKind(this IKubernetesObject<V1ObjectMeta> kubernetesObject)
-        => string.IsNullOrEmpty(kubernetesObject.Kind)
-            ? kubernetesObject.GetKubernetesEntityAttribute()?.Kind ?? kubernetesObject.Kind
-            : kubernetesObject.Kind;
 }

@@ -47,6 +47,15 @@ public sealed class KubernetesObjectExtensionsTest
     }
 
     [Fact]
+    public void ToIdentifierString_Should_Take_The_Kind_From_The_Type_When_The_Object_Has_None()
+    {
+        // A built-in type created with new carries no kind (#989).
+        var secret = new V1Secret { Metadata = new() { Name = "my-secret" } };
+
+        secret.ToIdentifierString().Should().Be($"{V1Secret.KubeKind}/my-secret");
+    }
+
+    [Fact]
     public void ObjectReference_ToIdentifierString_Should_Include_Kind_Name_And_Uid_When_All_Present()
     {
         var obj = CreateObjectReference(name: "my-config", uid: "abc-123");

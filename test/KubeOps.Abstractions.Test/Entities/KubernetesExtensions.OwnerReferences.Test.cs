@@ -47,7 +47,7 @@ public sealed class KubernetesExtensionsOwnerReferencesTest
     [Fact]
     public void MakeOwnerReference_Takes_ApiVersion_And_Kind_From_The_Entity_Type()
     {
-        // Items of a list response carry no apiVersion and kind.
+        // Built-in types created with new carry no apiVersion and kind.
         var owner = new V1Deployment { Metadata = new() { Name = "owner", Uid = "uid-1" } };
 
         owner.MakeOwnerReference().Should().BeEquivalentTo(new { ApiVersion = "apps/v1", Kind = "Deployment" });
@@ -174,7 +174,8 @@ public sealed class KubernetesExtensionsOwnerReferencesTest
 
         var act = () => resource.WithControllerReference(Deployment("other"));
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*already controlled by Deployment owner*");
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*ConfigMap resource is already controlled by Deployment owner*");
         resource.OwnerReferences().Should().ContainSingle();
     }
 
@@ -195,8 +196,8 @@ public sealed class KubernetesExtensionsOwnerReferencesTest
     }
 
     [Theory]
-    [InlineData(null, "*has no namespace*")]
-    [InlineData("other", "*must be cluster-scoped or in namespace other*")]
+    [InlineData(null, "*ConfigMap resource has no namespace*")]
+    [InlineData("other", "*owner of ConfigMap resource must be cluster-scoped or in namespace other*")]
     public void WithOwnerReference_Throws_For_An_Owner_In_Another_Namespace(string? @namespace, string message)
     {
         var resource = ConfigMap(@namespace);
@@ -208,8 +209,8 @@ public sealed class KubernetesExtensionsOwnerReferencesTest
     }
 
     [Theory]
-    [InlineData(null, "*has no namespace*")]
-    [InlineData("other", "*must be cluster-scoped or in namespace other*")]
+    [InlineData(null, "*ConfigMap resource has no namespace*")]
+    [InlineData("other", "*owner of ConfigMap resource must be cluster-scoped or in namespace other*")]
     public void WithControllerReference_Throws_For_An_Owner_In_Another_Namespace(string? @namespace, string message)
     {
         var act = () => ConfigMap(@namespace).WithControllerReference(Deployment("owner"));
@@ -229,11 +230,7 @@ public sealed class KubernetesExtensionsOwnerReferencesTest
             Metadata = new() { Name = name, NamespaceProperty = @namespace, Uid = uid },
         };
 
+    // Like a child resource a controller creates with new: without apiVersion and kind.
     private static V1ConfigMap ConfigMap(string? @namespace = "default")
-        => new()
-        {
-            ApiVersion = "v1",
-            Kind = "ConfigMap",
-            Metadata = new() { Name = "resource", NamespaceProperty = @namespace },
-        };
+        => new() { Metadata = new() { Name = "resource", NamespaceProperty = @namespace } };
 }
