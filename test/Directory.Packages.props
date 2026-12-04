@@ -22,9 +22,9 @@
         <PackageVersion Include="OpenTelemetry.Exporter.InMemory" Version="1.21.0" />
         <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
         <PackageVersion Include="Spectre.Console.Testing" Version="0.57.2" />
-        <PackageVersion Include="xunit.analyzers" Version="2.3.0" />
-        <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
-        <PackageVersion Include="xunit.v3" Version="4.0.3" />
+        <PackageVersion Include="xunit.analyzers" Version="2.4.0" />
+        <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+        <PackageVersion Include="xunit.v3" Version="4.0.4" />
     </ItemGroup>
 
     <!--
