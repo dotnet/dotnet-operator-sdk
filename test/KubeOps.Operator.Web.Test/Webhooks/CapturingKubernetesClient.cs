@@ -9,6 +9,9 @@ using KubeOps.KubernetesClient;
 
 namespace KubeOps.Operator.Web.Test.Webhooks;
 
+/// <summary>
+/// Keeps the objects in memory. Like the real client, reading and writing throws when the token is cancelled.
+/// </summary>
 internal sealed class CapturingKubernetesClient : IKubernetesClient
 {
     /// <summary>
@@ -51,9 +54,12 @@ internal sealed class CapturingKubernetesClient : IKubernetesClient
         string? @namespace = null,
         CancellationToken cancellationToken = default)
         where TEntity : IKubernetesObject<V1ObjectMeta>
-        => Task.FromResult(Existing.TryGetValue(name, out var existing) && existing is TEntity entity
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Existing.TryGetValue(name, out var existing) && existing is TEntity entity
             ? entity
             : default);
+    }
 
     public TEntity? Get<TEntity>(string name, string? @namespace = null)
         where TEntity : IKubernetesObject<V1ObjectMeta>
@@ -79,6 +85,7 @@ internal sealed class CapturingKubernetesClient : IKubernetesClient
         CancellationToken cancellationToken = default)
         where TEntity : IKubernetesObject<V1ObjectMeta>
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Existing[entity.Name()] = entity;
         return Task.FromResult(entity);
     }
@@ -88,6 +95,7 @@ internal sealed class CapturingKubernetesClient : IKubernetesClient
         CancellationToken cancellationToken = default)
         where TEntity : IKubernetesObject<V1ObjectMeta>
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Updated.Add(entity);
         Existing[entity.Name()] = entity;
         return Task.FromResult(entity);

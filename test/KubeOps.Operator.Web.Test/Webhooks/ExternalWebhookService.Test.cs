@@ -45,6 +45,18 @@ public sealed class ExternalWebhookServiceTest
     }
 
     [Fact]
+    public async Task StartAsync_Stops_Registering_When_Cancelled()
+    {
+        var client = new CapturingKubernetesClient();
+        var service = CreateService(new(TunnelUri, null), new KubeOpsWebhookConfigurationFactory(), client);
+
+        var start = () => service.StartAsync(new CancellationToken(canceled: true));
+
+        await start.Should().ThrowAsync<OperationCanceledException>();
+        client.Existing.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task StopAsync_Removes_The_Registered_Webhook_Configurations()
     {
         var client = new CapturingKubernetesClient();

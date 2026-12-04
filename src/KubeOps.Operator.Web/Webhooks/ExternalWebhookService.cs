@@ -24,7 +24,7 @@ internal sealed class ExternalWebhookService(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         logger.LogDebug("Registering webhooks against external endpoint {Endpoint}", endpoint.BaseUri);
-        await RegisterAll();
+        await RegisterAll(cancellationToken);
     }
 
     /// <summary>
