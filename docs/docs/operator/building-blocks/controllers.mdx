@@ -206,9 +206,6 @@ Kubernetes then deletes them together with the entity. The extensions are in `Ku
 To read the controller of a resource, use `GetController()` from the Kubernetes client (`k8s.Models`); it returns
 `null` if there is none.
 
-The references take `apiVersion` and `kind` from the type if the object carries none, e.g. a built-in type
-created with `new`. `GetApiVersion()` and `GetKind()` do the same for your own code, such as log messages.
-
 - **Repeated calls.** A reference to the same owner (API group, kind and name) is replaced, e.g. with the new `uid`
   of a recreated owner, so you can call the methods in every reconciliation. An existing `controller` flag stays, so
   `WithOwnerReference` never demotes a controller reference.
@@ -217,6 +214,8 @@ created with `new`. `GetApiVersion()` and `GetKind()` do the same for your own c
 - **Existing owner, same namespace.** The owner needs a name and a `uid`, so create or read it first; items from
   `ListAsync` work as well. Set the namespace of the resource first. Both methods throw an `ArgumentException` if
   the owner is in another namespace, or is namespaced while the resource is cluster-scoped.
+- **Built-in types.** An owner of a built-in type created with `new` carries no `apiVersion` and `kind`; the
+  references take them from the type. `GetApiVersion()` and `GetKind()` do the same for your own code, e.g. logs.
 - **Foreground deletion.** `kubectl delete --cascade=foreground` waits for resources with
   `blockOwnerDeletion: true`. On clusters with the `OwnerReferencesPermissionEnforcement` admission plugin, as on
   OpenShift, add the permission to update the owner's finalizers; the generated RBAC does not include it:
