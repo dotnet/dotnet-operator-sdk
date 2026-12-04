@@ -174,7 +174,7 @@ public class KubernetesClient : IKubernetesClient
         ThrowIfDisposed();
 
         var metadata = GetMetadata<TEntity>();
-        return (@namespace switch
+        var items = (@namespace switch
         {
             null => await ApiClient.CustomObjects.ListClusterCustomObjectAsync<EntityList<TEntity>>(
                 metadata.Group ?? string.Empty,
@@ -192,6 +192,16 @@ public class KubernetesClient : IKubernetesClient
                 labelSelector: labelSelector,
                 cancellationToken: cancellationToken),
         }).Items;
+
+        // The items of built-in types come without apiVersion and kind; set them for every type.
+        var apiVersion = metadata.GroupWithVersion;
+        foreach (var item in items)
+        {
+            item.ApiVersion = apiVersion;
+            item.Kind = metadata.Kind;
+        }
+
+        return items;
     }
 
     /// <inheritdoc />

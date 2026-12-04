@@ -51,8 +51,8 @@ public static class KubernetesExtensions
     /// Create a <see cref="V1ObjectReference"/> of a kubernetes object.
     /// </summary>
     /// <remarks>
-    /// If the object carries no <c>apiVersion</c> or <c>kind</c>, as the items of a list response, they are taken
-    /// from the <see cref="KubernetesEntityAttribute"/> of its type.
+    /// If the object carries no <c>apiVersion</c> or <c>kind</c>, e.g. a core type created with <c>new</c>, they are
+    /// taken from the <see cref="KubernetesEntityAttribute"/> of its type.
     /// </remarks>
     /// <param name="kubernetesObject">The object that should be translated.</param>
     /// <returns>The created <see cref="V1ObjectReference"/>.</returns>
@@ -131,7 +131,7 @@ public static class KubernetesExtensions
     /// <remarks>
     /// The reference sets neither <c>controller</c> nor <c>blockOwnerDeletion</c>. Use
     /// <see cref="MakeControllerReference"/> for the owner that controls the resource. If the object carries no
-    /// <c>apiVersion</c> or <c>kind</c>, as the items of a list response, they are taken from the
+    /// <c>apiVersion</c> or <c>kind</c>, e.g. a core type created with <c>new</c>, they are taken from the
     /// <see cref="KubernetesEntityAttribute"/> of its type.
     /// </remarks>
     /// <param name="kubernetesObject">The object that should be translated.</param>
@@ -233,7 +233,8 @@ public static class KubernetesExtensions
     private static string ApiGroup(string? apiVersion)
         => apiVersion?.Split('/') is [var group, _] ? group : string.Empty;
 
-    // Items of a list response carry no apiVersion and kind; the entity attribute of the type knows them.
+    // An object can lack apiVersion and kind, e.g. a core type created with new or an item of a list read through
+    // IKubernetes directly; the entity attribute of the type knows them.
     private static string? GetApiVersion(this IKubernetesObject<V1ObjectMeta> kubernetesObject)
         => string.IsNullOrEmpty(kubernetesObject.ApiVersion)
            && kubernetesObject.GetKubernetesEntityAttribute() is { } attribute
