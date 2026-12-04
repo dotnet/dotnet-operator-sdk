@@ -1,9 +1,13 @@
 name: .NET Release
 
+# Stable releases are started by hand, so breaking changes can be collected for one major version.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 12 * * 2" # Every Tuesday at 12:00 UTC
+    inputs:
+      dry-run:
+        description: Only show the next version and its release notes; tag and publish nothing.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -53,8 +57,21 @@ jobs:
         working-directory: ./.release
 
       - name: Semantic Release
-        run: ./.release/node_modules/.bin/semantic-release -e ./.release/release.base.mjs -e ./.release/release.main.mjs
+        shell: bash
+        run: |
+          ./.release/node_modules/.bin/semantic-release -e ./.release/release.base.mjs -e ./.release/release.main.mjs \
+            --dry-run="$DRY_RUN" | tee release.log
+
+          version=$(grep -oP '[Tt]he next release version is \K\S+' release.log || true)
+          if [ -z "$version" ]; then
+            echo "No release; the log says why." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run: the next release is **v$version**; its release notes are in the log." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Released **v$version**." >> "$GITHUB_STEP_SUMMARY"
+          fi
         env:
+          DRY_RUN: ${{ inputs.dry-run }}
           SEMANTIC_RELEASE_STABLE: "true"
           DEBUG: semantic-release:*
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
