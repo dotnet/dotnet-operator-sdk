@@ -206,6 +206,9 @@ Kubernetes then deletes them together with the entity. The extensions are in `Ku
 To read the controller of a resource, use `GetController()` from the Kubernetes client (`k8s.Models`); it returns
 `null` if there is none.
 
+The references take `apiVersion` and `kind` from the type if the object carries none, e.g. a built-in type
+created with `new`. `GetApiVersion()` and `GetKind()` do the same for your own code, such as log messages.
+
 - **Repeated calls.** A reference to the same owner (API group, kind and name) is replaced, e.g. with the new `uid`
   of a recreated owner, so you can call the methods in every reconciliation. An existing `controller` flag stays, so
   `WithOwnerReference` never demotes a controller reference.
