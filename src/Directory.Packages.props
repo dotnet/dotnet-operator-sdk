@@ -14,11 +14,11 @@
         <PackageVersion Include="Aspire.Hosting.Kubernetes" Version="17.0.1" />
         <PackageVersion Include="KubernetesClient" Version="21.0.41" />
         <PackageVersion Include="Microsoft.Build.Locator" Version="1.11.2" />
-        <PackageVersion Include="Microsoft.CodeAnalysis" Version="5.12.0" />
-        <PackageVersion Include="Microsoft.CodeAnalysis.Common" Version="5.12.0" />
-        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
-        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
-        <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" Version="5.12.0" />
+        <PackageVersion Include="Microsoft.CodeAnalysis" Version="5.13.0" />
+        <PackageVersion Include="Microsoft.CodeAnalysis.Common" Version="5.13.0" />
+        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
+        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.13.0" />
+        <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" Version="5.13.0" />
         <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
         <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
         <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.22.0-beta.1" />
