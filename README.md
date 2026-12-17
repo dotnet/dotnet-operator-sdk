@@ -1,9 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="res/logo-dark.svg">
-  <img src="res/logo-light.svg" alt="KubeOps logo" width="80">
-</picture>
-
-# KubeOps – Kubernetes Operators in .NET
+# <picture><source media="(prefers-color-scheme: dark)" srcset="res/logo-dark.svg"><img src="res/logo-light.svg" alt="" width="44" align="absmiddle"></picture> KubeOps – Kubernetes Operators in .NET
 
 **Build Kubernetes Operators in .NET with Ease**
 
