@@ -23,4 +23,16 @@
         <Compile Remove="**\*" />
     </ItemGroup>
 
+    <!-- Icon for the "new project" dialogs of IDEs, referenced by each template's ide.host.json. -->
+    <ItemGroup>
+        <None Include="..\..\res\icon.png" Pack="true" Visible="false"
+            PackagePath="content\Templates\EmptyOperator.CSharp\.template.config\icon.png" />
+        <None Include="..\..\res\icon.png" Pack="true" Visible="false"
+            PackagePath="content\Templates\EmptyWebOperator.CSharp\.template.config\icon.png" />
+        <None Include="..\..\res\icon.png" Pack="true" Visible="false"
+            PackagePath="content\Templates\Operator.CSharp\.template.config\icon.png" />
+        <None Include="..\..\res\icon.png" Pack="true" Visible="false"
+            PackagePath="content\Templates\WebOperator.CSharp\.template.config\icon.png" />
+    </ItemGroup>
+
 </Project>
