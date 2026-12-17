@@ -1,30 +1,311 @@
 /**
- * CSS files with the .module.css suffix will be treated as CSS modules
- * and scoped locally.
+ * Start page, styled after the social preview. All colors follow the color mode; signal yellow marks the actions.
  */
 
-.heroBanner {
-  padding: 4rem 0;
-  text-align: center;
-  position: relative;
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
-@media screen and (max-width: 996px) {
-  .heroBanner {
-    padding: 2rem;
+/* Buttons: colors come from the surrounding block. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.buttonPrimary,
+.buttonSecondary,
+.install {
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.buttonPrimary,
+.buttonSecondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1.25rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.buttonPrimary,
+.install {
+  background: var(--home-primary-bg);
+  color: var(--home-primary-text);
+}
+
+.buttonPrimary {
+  border: 1px solid var(--home-primary-bg);
+}
+
+.buttonSecondary {
+  border: 1px solid var(--home-secondary-border);
+  color: var(--home-secondary-text);
+}
+
+.buttonPrimary:hover,
+.buttonSecondary:hover,
+.install:hover,
+.install:focus-visible {
+  background: var(--home-hover-bg);
+  border-color: var(--home-hover-bg);
+  color: var(--home-hover-text);
+  text-decoration: none;
+}
+
+/* Hero */
+.hero {
+  --home-primary-bg: var(--kubeops-signal);
+  --home-primary-text: var(--kubeops-navy);
+  --home-secondary-border: var(--kubeops-muted);
+  --home-secondary-text: var(--kubeops-text);
+  --home-hover-bg: var(--kubeops-text);
+  --home-hover-text: var(--kubeops-ground);
+  padding: 5rem 0;
+}
+
+.heroGrid {
+  max-width: 1320px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 3rem;
+  align-items: center;
+}
+
+.heroText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.5rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
+.brandLogo {
+  width: 48px;
+  height: 48px;
+  color: var(--kubeops-accent);
+}
+
+.logoText {
+  fill: currentColor;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 6.6px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.title {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-size: clamp(2.5rem, 5vw, 3.75rem);
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+}
+
+.tagline {
+  max-width: 28rem;
+  margin: 0;
+  color: var(--kubeops-muted);
+  font-size: 1.3rem;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.install {
+  display: inline-flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.install code {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.installState {
+  flex-shrink: 0;
+  padding-left: 1rem;
+  border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The doc pages' code block, without its bottom margin. */
+.code {
+  margin: 0;
+}
+
+/* Sections */
+.section {
+  padding: 4rem 0;
+}
+
+.sectionAlt {
+  background: var(--kubeops-sidebar);
+  border-top: 1px solid var(--kubeops-border);
+  border-bottom: 1px solid var(--kubeops-border);
+}
+
+.sectionTitle {
+  margin-bottom: 2rem;
+  font-size: 1.75rem;
+}
+
+.loop {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0;
+  padding-top: 1.25rem;
+  border-top: 3px solid var(--ifm-color-primary);
+}
+
+.stepNumber {
+  padding: 0.1rem 0.5rem;
+  background: var(--kubeops-signal);
+  color: var(--kubeops-navy);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.stepTitle {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.stepText {
+  margin: 0;
+  color: var(--kubeops-muted);
+}
+
+.stepLink {
+  margin-top: auto;
+  font-weight: 600;
+}
+
+.entries {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--kubeops-border);
+  color: inherit;
+  transition: border-color 0.15s;
+}
+
+.entry:hover {
+  border-color: var(--ifm-color-primary);
+  color: inherit;
+  text-decoration: none;
+}
+
+.entryTitle {
+  color: var(--kubeops-accent);
+  font-weight: 600;
+}
+
+.entryText {
+  color: var(--kubeops-muted);
+  font-size: 0.95rem;
+}
+
+/* Community band in signal yellow */
+.community {
+  --home-primary-bg: var(--kubeops-navy);
+  --home-primary-text: var(--kubeops-paper);
+  --home-secondary-border: var(--kubeops-navy);
+  --home-secondary-text: var(--kubeops-navy);
+  --home-hover-bg: var(--kubeops-blue);
+  --home-hover-text: var(--kubeops-paper);
+  padding: 3rem 0;
+  background: var(--kubeops-signal);
+  color: var(--kubeops-navy);
+}
+
+.communityGrid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.communityTitle {
+  margin: 0 0 0.4rem;
+  color: inherit;
+  font-size: 1.6rem;
+}
+
+.communityText {
+  max-width: 36rem;
+  margin: 0;
+}
+
+@media (max-width: 996px) {
+  .hero {
+    padding: 3rem 0;
+  }
+
+  .heroGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .loop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .entries {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.buttons {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.logo {
-  border-radius: 50%;
-  width: 128px;
-  height: 128px;
-  object-fit: cover;
+@media (max-width: 576px) {
+  .entries {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
