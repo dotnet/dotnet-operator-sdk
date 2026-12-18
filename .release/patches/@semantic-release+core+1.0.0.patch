@@ -1,7 +1,7 @@
-diff --git a/node_modules/semantic-release/lib/definitions/branches.js b/node_modules/semantic-release/lib/definitions/branches.js
+diff --git a/node_modules/@semantic-release/core/lib/definitions/branches.js b/node_modules/@semantic-release/core/lib/definitions/branches.js
 index 09f814e..e754216 100644
---- a/node_modules/semantic-release/lib/definitions/branches.js
-+++ b/node_modules/semantic-release/lib/definitions/branches.js
+--- a/node_modules/@semantic-release/core/lib/definitions/branches.js
++++ b/node_modules/@semantic-release/core/lib/definitions/branches.js
 @@ -18,5 +18,5 @@ export const prerelease = {
  export const release = {
    // eslint-disable-next-line unicorn/no-fn-reference-in-iterator

@@ -18,6 +18,7 @@ const linkMigrationGuide = (context) => {
 
   if (breakingChanges) {
     breakingChanges.notes.unshift({
+      commit: {},
       text: `See the [migration guide](${migrationGuide.url(major)}) for upgrading from v${major - 1} to v${major}.`,
     });
   }
@@ -48,12 +49,12 @@ export default {
             { type: "deps", section: "Dependencies" },
             { type: "revert", section: "Reverts" },
             { type: "docs", section: "Documentation" },
-            { type: "style", section: "Styles", hidden: true },
-            { type: "chore", section: "Miscellaneous Chores", hidden: true },
-            { type: "refactor", section: "Code Refactoring", hidden: true },
-            { type: "test", section: "Tests", hidden: true },
-            { type: "build", section: "Build System", hidden: true },
-            { type: "ci", section: "Continuous Integration", hidden: true },
+            { type: "style", section: "Styles", effect: "hidden" },
+            { type: "chore", section: "Miscellaneous Chores", effect: "hidden" },
+            { type: "refactor", section: "Code Refactoring", effect: "hidden" },
+            { type: "test", section: "Tests", effect: "hidden" },
+            { type: "build", section: "Build System", effect: "hidden" },
+            { type: "ci", section: "Continuous Integration", effect: "hidden" },
           ],
         },
         parserOpts,
