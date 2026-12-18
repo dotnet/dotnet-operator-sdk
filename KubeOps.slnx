@@ -89,8 +89,5 @@
     <Project Path="test\KubeOps.Transpiler.Test\KubeOps.Transpiler.Test.csproj" />
     <File Path="test\Directory.Build.props" />
     <File Path="test\Directory.Packages.props" />
-    <File Path="test\KubernetesHandlerChain.cs" />
-    <File Path="test\TestTraits.cs" />
-    <File Path="test\TestTraits.Test.cs" />
   </Folder>
 </Solution>
