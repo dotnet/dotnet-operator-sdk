@@ -36,5 +36,16 @@ jobs:
           NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
         run: |
           npm ci --ignore-scripts
-          npx patch-package --error-on-fail
+          npx patch-package
+        working-directory: ./.release
+
+      # The patch reaches only the top-level copy; a nested one would be loaded unpatched.
+      - name: Require a Single @semantic-release/core
+        run: |
+          copies=$(npm ls @semantic-release/core --all --parseable)
+          if [[ $(wc -l <<< "$copies") -ne 1 ]]; then
+            echo "::error file=.release/package.json::@semantic-release/core must resolve to one patched copy, found:"
+            echo "$copies"
+            exit 1
+          fi
         working-directory: ./.release

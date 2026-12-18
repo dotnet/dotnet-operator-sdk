@@ -27,6 +27,7 @@
     <File Path=".github\workflows\dotnet-release.yml" />
     <File Path=".github\workflows\dotnet-test.yml" />
     <File Path=".github\workflows\gh-pages.yml" />
+    <File Path=".github\workflows\release-tooling.yml" />
     <File Path=".github\workflows\security-analysis.yml" />
   </Folder>
   <Folder Name="/src/">
