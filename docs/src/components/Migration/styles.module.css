@@ -8,7 +8,6 @@
 .chip {
   display: inline-block;
   padding: 0.05rem 0.6rem;
-  border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.6;
@@ -16,8 +15,8 @@
 }
 
 .package {
-  background: var(--ifm-color-emphasis-200);
-  color: var(--ifm-color-emphasis-800);
+  background: var(--kubeops-surface);
+  color: var(--kubeops-text);
   font-family: var(--ifm-font-family-monospace);
   font-weight: 500;
 }
@@ -33,6 +32,6 @@
 }
 
 .behaviour {
-  background: var(--ifm-color-info-contrast-background);
-  color: var(--ifm-color-info-contrast-foreground);
+  background: var(--ifm-color-success-contrast-background);
+  color: var(--ifm-color-success-contrast-foreground);
 }

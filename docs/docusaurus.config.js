@@ -1,10 +1,10 @@
-import { themes as prismThemes } from "prism-react-renderer";
+import prismTheme from "./src/prism-theme.js";
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: "KubeOps - Kubernetes Operators in .NET",
   tagline: "A .NET SDK for building Kubernetes operators",
-  favicon: "img/favicon.png",
+  favicon: "img/favicon.svg",
 
   future: {
     v4: true,
@@ -34,7 +34,15 @@ const config = {
         },
         blog: false,
         theme: {
-          customCss: "./src/css/custom.css",
+          // IBM Plex is self-hosted, so pages load no fonts from third parties.
+          customCss: [
+            require.resolve("@fontsource/ibm-plex-sans/400.css"),
+            require.resolve("@fontsource/ibm-plex-sans/400-italic.css"),
+            require.resolve("@fontsource/ibm-plex-sans/600.css"),
+            require.resolve("@fontsource/ibm-plex-mono/400.css"),
+            require.resolve("@fontsource/ibm-plex-mono/500.css"),
+            "./src/css/custom.css",
+          ],
         },
       },
     ],
@@ -102,12 +110,14 @@ const config = {
   ],
 
   themeConfig: {
-    image: "img/logo_big.png",
+    // Link preview (Open Graph / Twitter card), exported from the social preview design at 1280 x 640.
+    image: "img/social-card.png",
     navbar: {
       title: "KubeOps",
       logo: {
         alt: "dotnet-operator-sdk Logo",
-        src: "img/logo.png",
+        src: "img/logo.svg",
+        srcDark: "img/logo-dark.svg",
       },
       items: [
         {
@@ -126,6 +136,11 @@ const config = {
           href: "https://dotnetfoundation.org/about/policies/code-of-conduct",
           label: "Code of Conduct",
           position: "left",
+        },
+        {
+          href: "https://discord.gg/ucUcxpPW8P",
+          label: "Discord",
+          position: "right",
         },
         {
           href: "https://github.com/dotnet/dotnet-operator-sdk",
@@ -177,7 +192,7 @@ const config = {
                   <img src="https://raw.githubusercontent.com/dotnet-foundation/swag/refs/heads/main/logo/dotnetfoundation_v4.svg" alt="Supported by the .NET Foundation" width="160" height="160" />
                 </a>
               </div>
-              <div>Supported by the <a href="https://dotnetfoundation.org">.NET Foundation</a></div>
+              <div>Supported by the <a class="kubeops-foundation-link" href="https://dotnetfoundation.org">.NET Foundation</a></div>
               `,
             },
           ],
@@ -185,11 +200,11 @@ const config = {
       ],
     },
     prism: {
-      theme: prismThemes.github,
-      darkTheme: prismThemes.dracula,
+      theme: prismTheme,
+      darkTheme: prismTheme,
       additionalLanguages: ["csharp", "bash"],
     },
-    // The options apply to both color modes; the light-mode node colors live in custom.css.
+    // The options apply to both color modes; the node colors live in custom.css.
     mermaid: {
       theme: { light: "neutral", dark: "dark" },
       options: { fontSize: 15 },

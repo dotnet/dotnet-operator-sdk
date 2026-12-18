@@ -1,38 +1,265 @@
 /**
- * Any CSS included here will be global. The classic template
- * bundles Infima by default. Infima is a CSS framework designed to
- * work well for content-centric websites.
+ * KubeOps theme "Signal flags": navy and signal blue on paper in light mode, "Dusk sea" in dark mode. Flat
+ * surfaces with square corners, IBM Plex Sans for text and IBM Plex Mono for code (self-hosted, see
+ * docusaurus.config.js).
  */
 
-/* You can override the default Infima variables here. */
 :root {
-  --ifm-color-primary: #2e8555;
-  --ifm-color-primary-dark: #29784c;
-  --ifm-color-primary-darker: #277148;
-  --ifm-color-primary-darkest: #205d3b;
-  --ifm-color-primary-light: #33925d;
-  --ifm-color-primary-lighter: #359962;
-  --ifm-color-primary-lightest: #3cad6e;
-  --ifm-code-font-size: 95%;
-  --docusaurus-highlighted-code-line-bg: rgb(46 133 85 / 12%);
+  /* Brand colors, the same in both modes (for example text on signal yellow). */
+  --kubeops-navy: #0f2440;
+  --kubeops-paper: #f7f5f0;
+  --kubeops-blue: #1a4d8f;
+  --kubeops-signal: #f7c400;
+
+  /* Palette (light) */
+  --kubeops-ground: var(--kubeops-paper);
+  --kubeops-sidebar: #f1eee7;
+  --kubeops-surface: #e8e4da;
+  --kubeops-code: #eeeae1;
+  --kubeops-border: #ddd8cc;
+  --kubeops-text: var(--kubeops-navy);
+  --kubeops-muted: #4d5b70;
+  --kubeops-accent: var(--kubeops-blue);
+  --kubeops-active: #dfe6f0;
+  --kubeops-footer: var(--kubeops-navy);
+  --kubeops-footer-text: var(--kubeops-paper);
+  --kubeops-footer-muted: #b3bccb;
+
+  /* Admonitions: background and label color per type */
+  --kubeops-note: #fcefb4;
+  --kubeops-note-label: var(--kubeops-text);
+  --kubeops-tip: var(--kubeops-active);
+  --kubeops-tip-label: var(--kubeops-accent);
+  --kubeops-info: var(--kubeops-surface);
+  --kubeops-info-label: var(--kubeops-muted);
+  --kubeops-warning: #f8dccb;
+  --kubeops-warning-label: #9a3412;
+  --kubeops-danger: #f6d4d4;
+  --kubeops-danger-label: #9b1c1c;
+  --kubeops-overlay: rgb(15 36 64 / 8%);
+
+  /* Code tokens (src/prism-themes.js); each meets 4.5:1 on --kubeops-code. */
+  --kubeops-code-comment: var(--kubeops-muted);
+  --kubeops-code-literal: #9a3412;
+  --kubeops-code-name: #16417a;
+  --kubeops-code-punctuation: #3a4a60;
+
+  --ifm-color-primary: #1a4d8f;
+  --ifm-color-primary-dark: #174581;
+  --ifm-color-primary-darker: #16417a;
+  --ifm-color-primary-darkest: #123664;
+  --ifm-color-primary-light: #1d559d;
+  --ifm-color-primary-lighter: #1e59a4;
+  --ifm-color-primary-lightest: #2264ba;
+
+  --docusaurus-highlighted-code-line-bg: rgb(26 77 143 / 12%);
 }
 
-/* For readability concerns, you should choose a lighter palette in dark mode. */
-[data-theme='dark'] {
-  --ifm-color-primary: #25c2a0;
-  --ifm-color-primary-dark: #21af90;
-  --ifm-color-primary-darker: #1fa588;
-  --ifm-color-primary-darkest: #1a8870;
-  --ifm-color-primary-light: #29d5b0;
-  --ifm-color-primary-lighter: #32d8b4;
-  --ifm-color-primary-lightest: #4fddbf;
-  --docusaurus-highlighted-code-line-bg: rgb(37 194 160 / 15%);
+/* Infima sets its dark-mode colors on html[data-theme="dark"], so the mappings use a selector of the same
+   weight and come after it. */
+html[data-theme] {
+  --ifm-background-color: var(--kubeops-ground);
+  --ifm-background-surface-color: var(--kubeops-ground);
+  --ifm-font-color-base: var(--kubeops-text);
+  --ifm-heading-color: var(--kubeops-text);
+  --ifm-color-content-secondary: var(--kubeops-muted);
+  --ifm-link-color: var(--kubeops-accent);
+  --ifm-link-hover-color: var(--kubeops-text);
+  --ifm-toc-border-color: var(--kubeops-border);
+  --ifm-hr-background-color: var(--kubeops-border);
+
+  --ifm-font-family-base: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ifm-font-family-monospace: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ifm-heading-font-weight: 600;
+  --ifm-font-weight-bold: 600;
+
+  --ifm-global-radius: 0;
+  --ifm-global-shadow-lw: none;
+  --ifm-code-font-size: 92%;
+  --ifm-code-background: var(--kubeops-surface);
+  --ifm-code-border-radius: 0;
+
+  --ifm-navbar-background-color: var(--kubeops-ground);
+  --ifm-navbar-shadow: 0 1px 0 var(--kubeops-border);
+  --ifm-navbar-link-color: var(--kubeops-text);
+  --ifm-navbar-search-input-background-color: var(--kubeops-surface);
+  --ifm-navbar-search-input-color: var(--kubeops-text);
+  --ifm-navbar-search-input-placeholder-color: var(--kubeops-muted);
+
+  --ifm-menu-color: var(--kubeops-text);
+  --ifm-menu-color-active: var(--kubeops-accent);
+  --ifm-menu-color-background-active: var(--kubeops-active);
+  --ifm-menu-color-background-hover: var(--kubeops-surface);
+
+  --ifm-breadcrumb-border-radius: 0;
+  --ifm-breadcrumb-item-background-active: transparent;
+  --ifm-breadcrumb-color-active: var(--kubeops-text);
+
+  /* Admonitions and <details>: Infima colors each alert type from these variables. */
+  --ifm-alert-border-left-width: 0;
+  --ifm-color-secondary-contrast-background: var(--kubeops-note);
+  --ifm-color-secondary-contrast-foreground: var(--kubeops-note-label);
+  --ifm-color-success-contrast-background: var(--kubeops-tip);
+  --ifm-color-success-contrast-foreground: var(--kubeops-tip-label);
+  --ifm-color-info-contrast-background: var(--kubeops-info);
+  --ifm-color-info-contrast-foreground: var(--kubeops-info-label);
+  --ifm-color-warning-contrast-background: var(--kubeops-warning);
+  --ifm-color-warning-contrast-foreground: var(--kubeops-warning-label);
+  --ifm-color-danger-contrast-background: var(--kubeops-danger);
+  --ifm-color-danger-contrast-foreground: var(--kubeops-danger-label);
+}
+
+html[data-theme="dark"] {
+  /* Palette (dark, "Dusk sea") */
+  --kubeops-ground: #2f3b4c;
+  --kubeops-sidebar: #2c3747;
+  --kubeops-surface: #3b4859;
+  --kubeops-code: #283342;
+  --kubeops-border: #435064;
+  --kubeops-text: #f5f2ec;
+  --kubeops-muted: #c0c7d2;
+  --kubeops-accent: #9cc2f0;
+  --kubeops-active: var(--kubeops-surface);
+  --kubeops-footer: var(--kubeops-code);
+  --kubeops-footer-text: var(--kubeops-text);
+  --kubeops-footer-muted: var(--kubeops-muted);
+
+  --kubeops-note: var(--kubeops-surface);
+  --kubeops-note-label: var(--kubeops-signal);
+  --kubeops-tip: #2c4466;
+  --kubeops-info: #354152;
+  --kubeops-warning: #4a3a33;
+  --kubeops-warning-label: #f2a36b;
+  --kubeops-danger: #4c3036;
+  --kubeops-danger-label: #f59a9a;
+  --kubeops-overlay: rgb(245 242 236 / 12%);
+
+  --kubeops-code-comment: #a9b3c1;
+  --kubeops-code-literal: #f2c879;
+  --kubeops-code-name: #d0e2f8;
+  --kubeops-code-punctuation: var(--kubeops-muted);
+
+  --ifm-color-primary: #9cc2f0;
+  --ifm-color-primary-dark: #7aadeb;
+  --ifm-color-primary-darker: #68a2e8;
+  --ifm-color-primary-darkest: #3582e0;
+  --ifm-color-primary-light: #b3d0f3;
+  --ifm-color-primary-lighter: #c4dbf6;
+  --ifm-color-primary-lightest: #e0ecfb;
+
+  --ifm-navbar-background-color: var(--kubeops-code);
+
+  --docusaurus-highlighted-code-line-bg: rgb(156 194 240 / 15%);
+}
+
+/* Active navigation in semibold. The navbar title is a <b>, which ignores --ifm-font-weight-bold. */
+.navbar__title,
+.navbar__link--active,
+.menu__link--active:not(.menu__link--sublist) {
+  font-weight: 600;
+}
+
+.navbar__search-input {
+  border: 1px solid var(--kubeops-border);
+  border-radius: 0;
+}
+
+/* Sidebar on its own tone; an open category reads as a heading, not as a link. */
+.theme-doc-sidebar-container {
+  background: var(--kubeops-sidebar);
+}
+
+.menu__link--sublist {
+  --ifm-menu-color-active: var(--kubeops-text);
+}
+
+.breadcrumbs {
+  --ifm-breadcrumb-size-multiplier: 0.875;
+}
+
+.breadcrumbs__link {
+  color: var(--kubeops-muted);
+}
+
+/* Inline code as a flat box, code blocks with a hairline. */
+:not(pre) > code {
+  border: 0;
+}
+
+.theme-code-block {
+  border: 1px solid var(--kubeops-border);
+}
+
+/* Cards on category pages: like the start page tiles. No emoji icon, and the description wraps instead of being
+   cut off. The padding has to beat Infima's .padding--lg utility, which is !important. */
+.theme-doc-card-container,
+.theme-doc-card-container:hover {
+  box-shadow: none;
+}
+
+.theme-doc-card-container {
+  padding: 1.1rem 1.25rem !important;
+  border: 1px solid var(--kubeops-border);
+}
+
+.theme-doc-card-icon {
+  display: none;
+}
+
+.theme-doc-card-heading {
+  margin-bottom: 0.35rem;
+  font-size: 1.1rem;
+}
+
+.theme-doc-card-title,
+.theme-doc-card-description {
+  overflow: visible;
+  white-space: normal;
+}
+
+.theme-doc-card-title {
+  color: var(--kubeops-accent);
+}
+
+.theme-doc-card-description {
+  color: var(--kubeops-muted);
+  font-size: 0.95rem;
+}
+
+article:has(> .theme-doc-card-container) {
+  margin-bottom: 1rem;
+}
+
+/* Admonitions and <details> as flat blocks: body text in the text color, the label in the type's color. Docusaurus
+   has no stable class for the label, hence the match on its module class. */
+.alert {
+  --ifm-code-background: var(--kubeops-overlay);
+  --ifm-link-color: var(--kubeops-accent);
+  --ifm-link-hover-color: var(--kubeops-text);
+  color: var(--kubeops-text);
+}
+
+.theme-admonition [class*="admonitionHeading"] {
+  color: var(--ifm-alert-foreground-color);
+  letter-spacing: 0.06em;
+}
+
+/* Footer in navy (light) or the dark navbar tone (dark), the .NET Foundation link in signal yellow. */
+.footer--dark {
+  --ifm-footer-background-color: var(--kubeops-footer);
+  --ifm-footer-color: var(--kubeops-footer-muted);
+  --ifm-footer-link-color: var(--kubeops-footer-text);
+  --ifm-footer-link-hover-color: var(--kubeops-signal);
+  --ifm-footer-title-color: var(--kubeops-footer-text);
+}
+
+.footer--dark .kubeops-foundation-link {
+  color: var(--kubeops-signal);
 }
 
 /* Code in headings reads as part of the title: no box, slightly smaller than the heading text. */
 .markdown :is(h1, h2, h3, h4) code {
   padding: 0;
-  border: 0;
   background: none;
   font-size: 0.85em;
   vertical-align: baseline;
@@ -61,21 +288,18 @@
 }
 
 /* Tables read as lists, not as spreadsheets: no grid or stripes, a left-aligned header and a thin line between
-   rows. */
+   rows. Infima draws the line under the header itself. */
 .markdown table {
   --ifm-table-border-width: 0;
+  --ifm-table-border-color: var(--kubeops-border);
   --ifm-table-stripe-background: transparent;
   --ifm-table-head-background: transparent;
   --ifm-table-cell-padding: 0.5rem 0.75rem;
   font-size: 0.9375rem;
 }
 
-.markdown table thead tr {
-  border-bottom: 2px solid var(--ifm-color-emphasis-300);
-}
-
 .markdown table tbody tr {
-  border-bottom: 1px solid var(--ifm-color-emphasis-200);
+  border-bottom: 1px solid var(--ifm-table-border-color);
 }
 
 .markdown table th {
@@ -104,10 +328,10 @@
   box-shadow: inset 3px 0 0 var(--ifm-color-primary);
 }
 
-/* Mermaid: nodes in the site color, light mode only; the dark theme keeps its own colors. */
-[data-theme="light"] .docusaurus-mermaid-container .node rect,
-[data-theme="light"] .docusaurus-mermaid-container .node polygon,
-[data-theme="light"] .docusaurus-mermaid-container rect.actor {
-  fill: #e9f5ee !important;
+/* Mermaid: nodes in the site colors in both modes. */
+.docusaurus-mermaid-container .node rect,
+.docusaurus-mermaid-container .node polygon,
+.docusaurus-mermaid-container rect.actor {
+  fill: var(--kubeops-active) !important;
   stroke: var(--ifm-color-primary) !important;
 }
