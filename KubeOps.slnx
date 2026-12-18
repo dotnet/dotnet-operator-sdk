@@ -6,13 +6,27 @@
     <Project Path="examples\Operator\Operator.csproj" />
     <Project Path="examples\OtelOperator\OtelOperator.csproj" />
     <Project Path="examples\WebhookOperator\WebhookOperator.csproj" />
+    <File Path="examples\.gitignore" />
   </Folder>
   <Folder Name="/solution/">
     <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
     <File Path=".gitignore" />
-    <File Path="renovate.json" />
-    <File Path="README.md" />
+    <File Path=".npmrc" />
+    <File Path="CODE_OF_CONDUCT.md" />
     <File Path="CONTRIBUTING.md" />
+    <File Path="global.json" />
+    <File Path="LICENSE" />
+    <File Path="NOTICE.md" />
+    <File Path="README.md" />
+    <File Path="renovate.json" />
+    <File Path="SECURITY.md" />
+  </Folder>
+  <Folder Name="/solution/.config/">
+    <File Path=".config\dotnet-tools.json" />
+    <File Path=".config\nuget-license-ignore.json" />
+    <File Path=".config\nuget-license-input.json" />
+    <File Path=".config\update-notice.sh" />
   </Folder>
   <Folder Name="/solution/.github/" />
   <Folder Name="/solution/.github/ISSUE_TEMPLATE/">
@@ -27,7 +41,25 @@
     <File Path=".github\workflows\dotnet-release.yml" />
     <File Path=".github\workflows\dotnet-test.yml" />
     <File Path=".github\workflows\gh-pages.yml" />
+    <File Path=".github\workflows\pull-request.yml" />
+    <File Path=".github\workflows\release-tooling.yml" />
     <File Path=".github\workflows\security-analysis.yml" />
+  </Folder>
+  <Folder Name="/solution/.release/">
+    <File Path=".release\check-pull-request.mjs" />
+    <File Path=".release\package-lock.json" />
+    <File Path=".release\package.json" />
+    <File Path=".release\release.base.mjs" />
+    <File Path=".release\release.main-pre.mjs" />
+    <File Path=".release\release.main.mjs" />
+  </Folder>
+  <Folder Name="/solution/.release/patches/">
+    <File Path=".release\patches\@semantic-release+core+1.0.0.patch" />
+  </Folder>
+  <Folder Name="/solution/res/">
+    <File Path="res\icon.png" />
+    <File Path="res\logo.png" />
+    <File Path="res\logo_big.png" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src\KubeOps.Abstractions\KubeOps.Abstractions.csproj" />
@@ -41,6 +73,7 @@
     <Project Path="src\KubeOps.Templates\KubeOps.Templates.csproj" />
     <Project Path="src\KubeOps.Transpiler\KubeOps.Transpiler.csproj" />
     <File Path="src\Directory.Build.props" />
+    <File Path="src\Directory.Packages.props" />
   </Folder>
   <Folder Name="/test/">
     <Project Path="test/KubeOps.Cli.Test.Operator/KubeOps.Cli.Test.Operator.csproj" />
@@ -55,5 +88,6 @@
     <Project Path="test\KubeOps.Operator.Web.Test\KubeOps.Operator.Web.Test.csproj" />
     <Project Path="test\KubeOps.Transpiler.Test\KubeOps.Transpiler.Test.csproj" />
     <File Path="test\Directory.Build.props" />
+    <File Path="test\Directory.Packages.props" />
   </Folder>
 </Solution>

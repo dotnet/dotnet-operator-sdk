@@ -78,19 +78,6 @@
       "allowedVersions": "<11.0.0"
     },
     {
-      "description": ["Keep conventional-changelog-conventionalcommits pinned to 9.3.1."],
-      "matchManagers": ["npm"],
-      "matchPackageNames": ["conventional-changelog-conventionalcommits"],
-      "allowedVersions": "9.3.1"
-    },
-    {
-      "description": ["Keep semantic-release at or below the latest version supported by the repository patch."],
-      "matchManagers": ["npm"],
-      "matchFileNames": [".release/**"],
-      "matchPackageNames": ["semantic-release"],
-      "allowedVersions": "<=25.0.9"
-    },
-    {
       "description": ["OpenTelemetry.Exporter.Prometheus.AspNetCore only ships prerelease versions, so allow unstable updates for it."],
       "matchManagers": ["nuget"],
       "matchPackageNames": ["OpenTelemetry.Exporter.Prometheus.AspNetCore"],
@@ -99,7 +86,7 @@
     },
     {
       "description": [
-        "The .release/ semantic-release toolchain is version-pinned and tested as a set; semantic-release additionally carries a version-pinned patch (.release/patches/). Never automerge these bumps: they must be reviewed, and when semantic-release changes the patch must be regenerated (`npx patch-package semantic-release`)."
+        "The .release/ semantic-release toolchain is version-pinned and tested as a set; @semantic-release/core additionally carries a version-pinned patch (.release/patches/). Never automerge these bumps: they must be reviewed, and when @semantic-release/core changes the patch must be regenerated (`npx patch-package @semantic-release/core`); the Release Tooling check fails while it no longer applies."
       ],
       "matchManagers": ["npm"],
       "matchFileNames": [".release/**"],
