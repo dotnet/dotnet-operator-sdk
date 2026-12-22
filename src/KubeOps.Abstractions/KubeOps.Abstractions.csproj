@@ -15,6 +15,11 @@
 
     <ItemGroup>
         <PackageReference Include="KubernetesClient" />
+        <!--
+            Not used directly: KubernetesClient depends on a YamlDotNet version with GHSA-r5w3-c3gf-w53h.
+            Remove once KubernetesClient requires 18.1.2 or later.
+        -->
+        <PackageReference Include="YamlDotNet" />
         <PackageReference Include="ZiggyCreatures.FusionCache" />
     </ItemGroup>
 
