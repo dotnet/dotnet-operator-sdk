@@ -25,7 +25,7 @@
         <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
         <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
         <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.22.0" />
-        <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
+        <PackageVersion Include="Roslynator.Analyzers" Version="5.1.1" />
         <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
         <PackageVersion Include="Spectre.Console" Version="0.57.2" />
         <PackageVersion Include="Spectre.Console.Analyzer" Version="1.0.0" />
